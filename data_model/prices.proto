@@ -1,0 +1,30 @@
+syntax = "proto3";
+package poorberg.data_model;
+option go_package = "./data_model";
+
+import "google/type/date.proto";
+import "data_model/common.proto";
+import "data_model/meta.proto";
+
+message PriceSeries {
+  uint32 ticker_id = 1;
+  message DailyPrice {
+    google.type.Date date = 1;
+    double open = 2;
+    double close = 3;
+    optional double volume = 4;
+  }
+  repeated DailyPrice s = 2;
+}
+
+message TargetPrice {
+  uint32 id = 1;
+  uint32 ticker_id = 2;
+  string analyst_lei = 3;
+  message Point {
+    google.protobuf.Timestamp forecasted_at = 1;
+    double target = 2;
+  }
+  repeated DailyPrice s = 4;
+}
+

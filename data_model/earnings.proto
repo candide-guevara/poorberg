@@ -1,37 +1,37 @@
 syntax = "proto3";
-import "google/type/date.proto";
+package poorberg.data_model;
+option go_package = "./data_model";
 
-message Value {
-  enum Type { 
-    UNDEFINED = 0;
-    FROM_SOURCE = 1;
-    // The value was calculated and not provided directly by the source.
-    DERIVED = 2;
-  }
-  Type type = 1;
-  double value = 2;
-  // Companies may provide adjusted figures to remove one-off effects.
-  optional double adjusted_val = 3;
+import "google/protobuf/timestamp.proto";
+import "google/type/date.proto";
+import "data_model/common.proto";
+import "data_model/meta.proto";
+
+// In order to keep reports linked to a company together, we use a composite key.
+message ReportId {
+  uint32 company_id = 1;
+  uint32 id = 2;
 }
 
 message EarningHeader {
-  uint32 id = 1;
-  Period period = 2;
-  google.type.Date reporting_from = 3;
-  google.type.Date reporting_to = 4;
-  string company_id = 5;
-  AccountingStandard accounting_std = 6;
-  Currency currency = 7;
+  Period period = 1;
+  google.type.Date period_start = 2;
+  google.type.Date period_end = 3;
+  // Ex: Q12026, H22025, 9M2026, FY2024...
+  // Useful for humans, code should use dates to get precise results.
+  string period_str = 4;
+  AccountingStandard accounting_std = 5;
+  Currency currency = 6;
   // Where the original sources can be found.
-  repeated string url = 8;
+  repeated string url = 7;
 }
 
 message IncomeStatement {
   Value revenue = 1;
-  Value ebitda = 2;
-  Value ebit = 3;
-  Value net_profit_before_tax = 4;
-  Value net_profit_after_tax = 5;
+  ValueAndAdj ebitda = 2;
+  ValueAndAdj ebit = 3;
+  ValueAndAdj net_profit_before_tax = 4;
+  ValueAndAdj net_profit_after_tax = 5;
   Value diluted_eps = 6;
 }
 
@@ -43,6 +43,7 @@ message BalanceSheet {
   // Commitments which are equivalent to debt from an investor point of view.
   // Examples: uncancellale lease agreements, spending commitments...
   Value total_long_term_commitments = 5;
+  // Must include `total_long_term_commitments`.
   Value total_liabilities = 6;
 
   Value cash = 7;
@@ -58,21 +59,68 @@ message BalanceSheet {
 }
 
 message CashFlowStatement {
-  // Operational cash flow.
   Value ocf = 1;
-  // Free cash flow.
   Value fcf = 2;
   Value cf_investing = 3;
   Value cf_financing = 4;
 }
 
+// We are only interest in guidance and the fiscal year granularity.
 message Guidance {
+  Value revenue = 1;
+  ValueAndAdj ebitda = 2;
+  ValueAndAdj net_profit_after_tax = 3;
+  Value diluted_eps = 4;
+  Value ocf = 5;
+  Value fcf = 6;
+  Value total_liabilities = 7;
+  // 0 means guidance for this current fiscal year.
+  // 1 means guidance for the next fiscal year.
+  // 2 means guidance for the fiscal year in 2 years.
+  // and so forth... 
+  uint32 horizon = 8;
+}
+
+message OrderBook {
+  // Remaining Performance Obligations.
+  Value rpo = 1;
+  Value total_orders = 2;
+  Value added_orders = 3;
 }
 
 message EarningReport {
-  EarningHeader header = 1;
-  IncomeStatement income = 2;
-  BalanceSheet balance_sheet = 3;
-  CashFlowStatement cash_flow = 4;
+  ReportId id = 1;
+  EarningHeader header = 2;
+  IncomeStatement income = 3;
+  BalanceSheet balance_sheet = 4;
+  CashFlowStatement cash_flow = 5;
+  repeated Guidance guidances = 6;
+  OrderBook order_book = 7;
+}
+
+message AnalystForecastHeader {
+  // The company the analyst belongs to.
+  // https://lei.bloomberg.com/
+  string analyst_lei = 1;
+  uint32 fiscal_year = 2;
+  Currency currency = 3;
+}
+
+message AnalystEstimate {
+  Value revenue = 1;
+  Value diluted_eps = 2;
+  Value fcf = 3;
+  Value total_liabilities = 4;
+  google.protobuf.Timestamp forecasted_at = 5;
+  // Where the original sources can be found.
+  repeated string url = 6;
+}
+
+// We only care about forecasts for full years.
+message AnalystForecast {
+  ReportId id = 1;
+  AnalystForecastHeader header = 2;
+  // We have an array so we can capture several estimates for the same year as they are updated.
+  repeated AnalystEstimate estimate = 3;
 }
 

@@ -1,0 +1,38 @@
+syntax = "proto3";
+package poorberg.data_model;
+option go_package = "./data_model";
+
+import "google/protobuf/descriptor.proto";
+
+// Used to transform the data model protos into a SQL database.
+message SqlMetadata {
+  enum Type {
+    // The field is a primary id which should generated using `INTEGER PRIMARY KEY AUTOINCREMENT`.
+    UNIQUE_PRIMARY_ID = 0;
+    COMPOSITE_ID = 1;
+    FOREIGN_KEY = 2;
+    REGULAR_COL = 3;
+    TABLE = 4;
+  }
+  Type type = 1;
+  // Keep empty for a self-referencing foreign key.
+  string foreign_table = 2;
+}
+
+// Tags fields so that certain consistency checks are enforced by code.
+// Used when consistency constraints cannot be modelled in SQL.
+message Consistency  {
+  enum Type {
+    // This may apply to a `repeated` field, in such case the foreign
+    // constraint applies to all elements.
+    FOREIGN_KEY = 0;
+    // This enum value should never be persisted to storage.
+    INVALID_VALUE = 1;
+  }
+  Type type = 1;
+}
+
+extend google.protobuf.FieldOptions {
+  SqlMetadata sql_meta = 50001;
+}
+

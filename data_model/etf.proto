@@ -1,0 +1,13 @@
+syntax = "proto3";
+package poorberg.data_model;
+option go_package = "./data_model";
+
+import "data_model/common.proto";
+import "data_model/meta.proto";
+
+message EtfHeader {
+}
+
+message Etf {
+}
+
