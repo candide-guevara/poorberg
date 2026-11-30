@@ -1,0 +1,150 @@
+syntax = "proto3";
+import "google/protobuf/timestamp.proto";
+import "google/type/date.proto";
+
+enum Unit {
+  ONE = 0;
+  THOUSANDS = 1;
+  MILLIONS = 2;
+  BILLIONS = 3;
+  TRILLIONS = 4;
+}
+
+enum Period {
+  UNDEFINED = 0;
+  QUARTER = 1;
+  SEMESTER = 2;
+  FULL_YEAR = 3;
+  NEXT_YEAR = 4;
+  NEXT_5_YEARS = 5;
+}
+
+message Currency {
+  // ISO 4217 code, see https://www.iban.com/currency-codes
+  string iso_id = 1;
+  Unit unit = 2;
+}
+
+message AccountingStandard {
+  enum Family {
+    UNDEFINED = 0;
+    US_GAAP = 1;
+    IFRS = 2;
+  }
+  Family family = 1;
+  string version = 2;
+}
+
+message FieldNote {
+  uint32 id = 1;
+  // Identifies the row where the field is stored.
+  uint32 mes_id = 2;
+  // Identifies the field within a proto, ex: EarningReport.IncomeStatement.Foo.Bar
+  string path = 3;
+  enum Type {
+    UNDEFINED = 0;
+    // Short explanation on how a value was calculated.
+    CALCULATION = 1;
+    // How a value was adjusted from the standard accounting standard definition.
+    ADJUST = 2;
+  }
+  message Note {
+    Type type = 1;
+    // A *few* short sentences.
+    string msg = 2;
+    google.protobuf.Timestamp created_at = 3;
+  }
+  repeated Note notes = 4;
+}
+
+// https://en.wikipedia.org/wiki/International_Standard_Industrial_Classification
+message IndustryClassification {
+  uint32 id = 1;
+  string section = 2;
+  // Set to -1 if this is the section description.
+  int32 division = 3;
+  // Set to -1 if this is the division description.
+  int32 group = 4;
+  // Set to -1 if this is the group description.
+  int32 class = 5;
+  message Description {
+    uint32 revision = 1;
+    string full_name = 2;
+  }
+  // The latest known revision should be the first element.
+  repeated Description descriptions = 6;
+}
+
+message Exchange {
+  uint32 id = 1;
+  // https://en.wikipedia.org/wiki/Market_Identifier_Code
+  string mic = 2;
+  string common_name = 3;
+  // https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
+  string timezone = 4;
+  // https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2
+  string country_code = 5;
+}
+
+message Ticker {
+  uint32 id = 1;
+  // ex: GOOG, AAPL...
+  string ticker = 2;
+  string exchange_id = 3;
+  string security_id = 4;
+  string currency_id = 5;
+  enum Listing {
+    UNDEFINED = 0;
+    PRIMARY = 1;
+    SECONDARY = 2;
+    DELISTED = 3;
+  }
+  Listing listing = 6;
+}
+
+message Security {
+  uint32 id = 1;
+  // https://www.isin.org/
+  string isin = 2;
+  enum Type {
+    UNDEFINED = 0;
+    STOCK = 1;
+    ADR = 2;
+    ETF_STOCK = 3;
+  }
+  Type type = 3;
+  // For ADRs this is the underlying company.
+  // For ETFs this is the fund company (ex: for ishares ETFs it is blackrock).
+  uint32 company_id = 4;
+  repeated uint32 ticker_ids = 5;
+}
+
+message Company {
+  uint32 id = 1;
+  string common_name = 2;
+  // Companies may change names, ex: Meta was called facebook.
+  repeated other_names = 3;
+  // https://lei.bloomberg.com/
+  string lei = 4;
+  // In case this is a subsidiary.
+  string parent_id = 5;
+  repeated uint32 security_ids = 6;
+  // The first classification should correspond to the activity that generated the most revenue during TTM.
+  repeated uint32 isic_ids = 7;
+}
+
+// Average daily rates for a given period.
+message AvgExchangeRate {
+  uint32 id = 1;
+  string from_id = 2;
+  string to_id = 3;
+  Period period = 4;
+  message Rate {
+    google.protobuf.Timestamp avg_from = 1;
+    google.protobuf.Timestamp avg_to = 2;
+    double rate = 3;
+    double stddev = 4;
+  }
+  repeated Rate rates = 5;
+}
+

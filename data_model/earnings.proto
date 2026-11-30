@@ -1,0 +1,78 @@
+syntax = "proto3";
+import "google/type/date.proto";
+
+message Value {
+  enum Type { 
+    UNDEFINED = 0;
+    FROM_SOURCE = 1;
+    // The value was calculated and not provided directly by the source.
+    DERIVED = 2;
+  }
+  Type type = 1;
+  double value = 2;
+  // Companies may provide adjusted figures to remove one-off effects.
+  optional double adjusted_val = 3;
+}
+
+message EarningHeader {
+  uint32 id = 1;
+  Period period = 2;
+  google.type.Date reporting_from = 3;
+  google.type.Date reporting_to = 4;
+  string company_id = 5;
+  AccountingStandard accounting_std = 6;
+  Currency currency = 7;
+  // Where the original sources can be found.
+  repeated string url = 8;
+}
+
+message IncomeStatement {
+  Value revenue = 1;
+  Value ebitda = 2;
+  Value ebit = 3;
+  Value net_profit_before_tax = 4;
+  Value net_profit_after_tax = 5;
+  Value diluted_eps = 6;
+}
+
+message BalanceSheet {
+  Value total_intangible_assets = 1;
+  Value goodwill = 2;
+  Value total_short_term_debt = 3;
+  Value total_long_term_debt = 4;
+  // Commitments which are equivalent to debt from an investor point of view.
+  // Examples: uncancellale lease agreements, spending commitments...
+  Value total_long_term_commitments = 5;
+  Value total_liabilities = 6;
+
+  Value cash = 7;
+  Value cash_and_equivalents = 8;
+  // Shares of another company that is not a subsidiary.
+  // Limited only to public companies.
+  message StockHolding {
+    string isin = 1;
+    Value amount = 2;
+  }
+  repeated StockHolding stock_holdings = 9;
+  Value total_assets = 10;
+}
+
+message CashFlowStatement {
+  // Operational cash flow.
+  Value ocf = 1;
+  // Free cash flow.
+  Value fcf = 2;
+  Value cf_investing = 3;
+  Value cf_financing = 4;
+}
+
+message Guidance {
+}
+
+message EarningReport {
+  EarningHeader header = 1;
+  IncomeStatement income = 2;
+  BalanceSheet balance_sheet = 3;
+  CashFlowStatement cash_flow = 4;
+}
+
