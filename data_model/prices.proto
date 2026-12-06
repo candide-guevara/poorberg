@@ -7,24 +7,76 @@ import "data_model/common.proto";
 import "data_model/meta.proto";
 
 message PriceSeries {
-  uint32 ticker_id = 1;
-  message DailyPrice {
-    google.type.Date date = 1;
-    double open = 2;
-    double close = 3;
-    optional double volume = 4;
+  // Depending on the type of the series, this will be foreign key
+  // to a ticker, etf or index.
+  uint32 id = 1;
+  enum Type {
+    UNDEFINED = 0;
+    TICKER = 1;
+    NAV = 2;
+    INDEX = 3;
   }
-  repeated DailyPrice s = 2;
+  message Daily {
+    google.type.Date date = 1;
+    // Only for tickers
+    optional float open = 2;
+    float close = 3;
+    // Only for tickers
+    optional float volume = 4;
+  }
+  // For compact storage we use Structure of Arrays instead of `Daily`.
+  // But the API should present to callers `Daily` for simplicity.
+  // The date at which the history starts.
+  google.type.Date init_date = 2;
+  // Add `day_offsets` to `init_date` to get the date at the i-th element of the array.
+  repeated uint32 day_offsets = 3;
+  repeated float closes = 4;
+  // Stored as deltas from the closing price following this formula:
+  // real_open = close * (1 + open / 1000)
+  // We may loose precision but we can store -/+5% amplitudes in 1 byte.
+  repeated sint32 opens = 5;
+  // Stored in thousands, rounded-up.
+  repeated uint32 volumes = 6;
 }
 
 message TargetPrice {
   uint32 id = 1;
-  uint32 ticker_id = 2;
-  string analyst_lei = 3;
+  uint32 security_id = 2;
+
   message Point {
-    google.protobuf.Timestamp forecasted_at = 1;
-    double target = 2;
+    int32 forecasted_at = 1 [(semantics) = { type: DAY_TS }];
+    float target = 2;
+    // These are specific to morningstar ratings.
+    optional float ms_1_star = 3;
+    optional float ms_5_star = 4;
   }
-  repeated DailyPrice s = 4;
+  message PerAnalyst {
+    // The company which provided the target price (ex morningstar).
+    uint32 analyst_id = 1;
+    // Different analyst may use different tickers for the same security.
+    uint32 ticker_id = 2;
+    repeated Point s = 3;
+  }
+  repeated PerAnalyst = 3;
+}
+
+// Average exchange rates for a given period.
+message AvgExchangeRate {
+  uint32 id = 1;
+  Period period = 2;
+  message Rate {
+    // Start of the window used to average the rate.
+    // The end data can be inferred from `period`.
+    int32 from = 1 [(semantics) = { type: DAY_TS }];
+    float r = 2;
+    float stddev = 3;
+  }
+  message Pair {
+    // Currency ids.
+    uint32 from_id = 1;
+    uint32 to_id = 2;
+    repeated Rate rates = 3;
+  }
+  repeated Pair pairs = 3;
 }
 

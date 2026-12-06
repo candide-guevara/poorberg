@@ -3,16 +3,24 @@ package poorberg.data_model;
 option go_package = "./data_model";
 
 import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
 
 // Used to transform the data model protos into a SQL database.
 message SqlMetadata {
   enum Type {
+    UNDEFINED = 0;
+    // Indicates that a table should be created from a proto message.
+    // Every table will have a row in table `SchemaMap` to map its name to an integer id.
+    TABLE = 1;
+    // Like the above but do not create a blob column.
+    TABLE_NO_BLOB = 2;
     // The field is a primary id which should generated using `INTEGER PRIMARY KEY AUTOINCREMENT`.
-    UNIQUE_PRIMARY_ID = 0;
-    COMPOSITE_ID = 1;
-    FOREIGN_KEY = 2;
-    REGULAR_COL = 3;
-    TABLE = 4;
+    UNIQUE_PRIMARY_ID = 3;
+    PRIMARY_FOREIGN_KEY = 4;
+    FOREIGN_KEY = 5;
+    REGULAR_COL = 6;
+    // Like `REGULAR_COL` but also create an index on it.
+    INDEX_COL = 7;
   }
   Type type = 1;
   // Keep empty for a self-referencing foreign key.
@@ -21,18 +29,63 @@ message SqlMetadata {
 
 // Tags fields so that certain consistency checks are enforced by code.
 // Used when consistency constraints cannot be modelled in SQL.
-message Consistency  {
+message Consistency {
   enum Type {
-    // This may apply to a `repeated` field, in such case the foreign
-    // constraint applies to all elements.
+    // Applies to repeated fields.
+    // The foreign constraint applies to every element.
     FOREIGN_KEY = 0;
     // This enum value should never be persisted to storage.
-    INVALID_VALUE = 1;
+    NO_PERSIST = 1;
+    // Applies to repeated fields.
+    // To be space efficient, elements will be overlaid like this:
+    // For a message with fields { f1, f2, f3 } and values
+    // overlaid_f = [ {f1:3, f2:2, f3:4}, {f3:1}, {f1:6, f3:7} ]
+    // The ACTUAL values are overlaid starting from the first
+    // overlaid_f = [ {f1:3, f2:2, f3:4}, {f1:3, f2:2, f3:1}, {f1:6, f2:2, f3:7} ]
+    // Note: if any element is set in an overlaid element then it MUST also be set in the first element.
+    //       the goal is to read only the first element in most cases unless historical data is needed.
+    OVERLAID = 2;
   }
   Type type = 1;
 }
 
+// Added semantics to a type.
+message SemanticsTag {
+  enum Type {
+    // Number of days since the unix epoch.
+    DAY_TS = 0;
+  }
+  Type type = 1;
+}
+
+message DefaultValue {
+  uint32 _uint32 = 1;
+}
+
 extend google.protobuf.FieldOptions {
   SqlMetadata sql_meta = 50001;
+  Consistency consistency = 50002;
+  DefaultValue default = 50003;
+  SemanticsTag semantics = 50004;
+}
+
+// Contains metadata for the data model as a whole.
+message DataModel {
+  option (sql_meta) = { type: TABLE };
+  message SchemaVersion {
+    // Bump for NON backward compatible schema changes.
+    major = 1 [ (default) = { _uint32: 1 } ];
+    // Bump for backward compatible schema changes.
+    // Examples: adding a column, backward compatible change on a proto message...
+    minor = 2 [ (default) = { _uint32: 1 } ];
+  }
+  SchemaVersion schema_version = 1;
+  google.protobuf.Timestamp updated_at = 2;
+}
+
+message SchemaMap {
+  option (sql_meta) = { type: TABLE_NO_BLOB };
+  uint32 id = 1;
+  string name = 2;
 }
 

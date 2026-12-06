@@ -2,26 +2,17 @@ syntax = "proto3";
 package poorberg.data_model;
 option go_package = "./data_model";
 
-import "google/protobuf/timestamp.proto";
 import "google/type/date.proto";
 import "data_model/common.proto";
 import "data_model/meta.proto";
 
-// In order to keep reports linked to a company together, we use a composite key.
-message ReportId {
-  uint32 company_id = 1;
-  uint32 id = 2;
-}
-
 message EarningHeader {
-  Period period = 1;
-  google.type.Date period_start = 2;
-  google.type.Date period_end = 3;
-  // Ex: Q12026, H22025, 9M2026, FY2024...
-  // Useful for humans, code should use dates to get precise results.
-  string period_str = 4;
-  AccountingStandard accounting_std = 5;
-  Currency currency = 6;
+  uint32 company_id = 1;
+  Period period = 2;
+  google.type.Date period_start = 3;
+  google.type.Date period_end = 4;
+  uint32 standard_id = 5;
+  uint32 currency_id = 6;
   // Where the original sources can be found.
   repeated string url = 7;
 }
@@ -52,10 +43,11 @@ message BalanceSheet {
   // Limited only to public companies.
   message StockHolding {
     string isin = 1;
-    Value amount = 2;
+    Value share_count = 2;
   }
   repeated StockHolding stock_holdings = 9;
-  Value total_assets = 10;
+  Value outstanding_shares = 10;
+  Value total_assets = 11;
 }
 
 message CashFlowStatement {
@@ -89,7 +81,7 @@ message OrderBook {
 }
 
 message EarningReport {
-  ReportId id = 1;
+  uint32 id = 1;
   EarningHeader header = 2;
   IncomeStatement income = 3;
   BalanceSheet balance_sheet = 4;
@@ -99,11 +91,18 @@ message EarningReport {
 }
 
 message AnalystForecastHeader {
-  // The company the analyst belongs to.
-  // https://lei.bloomberg.com/
-  string analyst_lei = 1;
-  uint32 fiscal_year = 2;
-  Currency currency = 3;
+  // The copmany that is being analyzed.
+  uint32 company_id = 1;
+  // The ticker used for price estimates.
+  // This field allows to link the analyst report to an actual company.
+  uint32 ticker_id = 2; 
+  // The company which is performing the analysis (ex morningstar).
+  uint32 analyst_id = 3;
+  uint32 fiscal_year = 4;
+  uint32 currency_id = 5;
+  int32 forecasted_at = 6 [(semantics) = { type: DAY_TS }];
+  // Where the original sources can be found.
+  repeated string url = 7;
 }
 
 message AnalystEstimate {
@@ -111,16 +110,42 @@ message AnalystEstimate {
   Value diluted_eps = 2;
   Value fcf = 3;
   Value total_liabilities = 4;
-  google.protobuf.Timestamp forecasted_at = 5;
-  // Where the original sources can be found.
-  repeated string url = 6;
+  // Other companies that the analyst considers as competitors or comparable.
+  repeated uint32 peer_ids = 5;
+  SubjectiveMeasures subjective = 6;
+}
+
+// These are subjective measures that cannot be perfectly proven by fundamentals.
+message SubjectiveMeasures {
+  // Every analyst has its own scale for subjective measures,
+  // here we try to homogenize to a single scale.
+  enum Scale {
+    UNDEFINED = 0;
+    NONE = 1;
+    LOW = 2;
+    MEDIUM = 3;
+    HIGH = 4;
+    EXTREME = 5;
+  }
+  enum Advise {
+    UNDEFINED = 0;
+    STRONG_SELL = 1;
+    SELL = 2;
+    HOLD = 3;
+    BUY = 4;
+    STRONG_BUY = 5;
+  }
+  Scale moat = 1;
+  Scale uncertainty = 2;
+  Scale capital_alloc = 3;
+  Advise advise = 4;
 }
 
 // We only care about forecasts for full years.
 message AnalystForecast {
-  ReportId id = 1;
+  uint32 id = 1;
   AnalystForecastHeader header = 2;
-  // We have an array so we can capture several estimates for the same year as they are updated.
-  repeated AnalystEstimate estimate = 3;
+  AnalystEstimate estimate = 3;
+  uint32 target_price_id = 4;
 }
 

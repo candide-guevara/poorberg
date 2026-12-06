@@ -1,0 +1,49 @@
+// Because the data contained in these tables is not needed for analytics
+// it should be stored in a separate DB.
+// Note that this table may contain foreign keys pointing to the main DB.
+
+syntax = "proto3";
+package poorberg.data_model;
+option go_package = "./data_model";
+
+import "google/type/date.proto";
+import "data_model/common.proto";
+import "data_model/meta.proto";
+
+message FieldNote {
+  uint32 id = 1;
+  // In which table the field is stored, see `SchemaMap`.
+  uint32 table_id = 2;
+  uint32 row_id = 3;
+
+  enum Type {
+    UNDEFINED = 0;
+    // Short explanation on how a value was calculated.
+    CALCULATION = 1;
+    // How a value was adjusted to fit our datamodel.
+    ADJUST = 2;
+    // A particular event affect the value of the field during a particular occasion.
+    ONEOFF = 3;
+  }
+  message Note {
+    Type type = 1;
+    // Identifies the field within a proto, ex: `EarningReport.income.revenue` will be [3,1]
+    repeated uint32 path = 2;
+    // ONLY if the note is linked to a field in an array.
+    // Simple example : for linking to `MarketClassification.buckets[1]`, path = [5] and indexes = [1]
+    // Complex example: for linking to `IndustryClassification.children[0].children[2]`, path = [5,5] and indexes = [0,2]
+    repeated uint32 indexes = 3;
+    // A *few* short sentences.
+    uint32 msg_id = 4;
+    // ONLY if context is needed to understand this note.
+    uint32 url_id = 5;
+  }
+  repeated Note notes = 5;
+}
+
+message Strings {
+  uint32 id = 1;
+  string msg = 2;
+  string url = 3;
+}
+

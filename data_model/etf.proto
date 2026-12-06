@@ -5,9 +5,131 @@ option go_package = "./data_model";
 import "data_model/common.proto";
 import "data_model/meta.proto";
 
-message EtfHeader {
+enum EtfType {
+  UNDEFINED = 0;
+  STOCK = 1;
+  BOND = 2;
+  SINGLE_STOCK = 3;
+}
+
+enum EtfStrategyType {
+  UNDEFINED = 0;
+  INDEX = 1;
+  FACTOR = 2;
+}
+
+enum EtfReplicationType {
+  UNDEFINED = 0;
+  PHYSICAL = 1;
+  SAMPLED = 2;
+  // Includes both Unfunded/funded Swap ETFs.
+  SYNTHETIC = 3;
+}
+
+enum DistributionType {
+  UNDEFINED = 0;
+  QUALIFIED_DIVIDEND = 1;
+  UNQUALIFIED_DIVIDEND = 2;
+  INTERESTS = 3;
+  CAPITAL_GAINS = 4;
+  RETURN_OF_CAPITAL = 5;
+}
+
+message EtfFees {
+  float ter = 1;
+  float entry = 2;
+  float exit = 3;
+}
+
+// Note `weight` values are between [0,1].
+message EtfPortfolio {
+  message Breakdown {
+    // Can be a security, classification, country...
+    uint32 id = 1;
+    float weight = 2;
+  }
+  repeated Breakdown components = 1;
+  float total_assets = 2;
+  // If this is not provided by the fund company, leave it undefined.
+  Value aggregate_per = 3;
+  // Price over sales.
+  // If this is not provided by the fund company, leave it undefined.
+  Value aggregate_ps = 4;
+
+  // If a sector breakdown is not provided by the fund company, leave it empty.
+  // If the breakdown uses another classification, translated it.
+  repeated Breakdown gics_sectors = 5;
+  // If this is not provided by the fund company, leave it empty.
+  repeated Breakdown countries = 6;
+}
+
+// Performance for total return.
+message EtfPerformance {
+  message Cumulative {
+    int32 as_of = 1 [(semantics) = { type: DAY_TS }];
+    // Stored by increasing number of months.
+    repeated uint32 months = 2;
+    repeated float navs = 3;
+    repeated float benchs = 4;
+  }
+  // Example to say the etf has gained 5% in the last 3 years compared to the benchmark's 4%:
+  // { months: 36, nav: [.05], bench: [.04] }
+  Cumulative cumulative = 1;
+
+  message CalendarYear {
+    uint32 year = 1;
+    float nav = 2;
+    float bench = 3;
+  }
+  // Stored by decreasing year.
+  repeated CalendarYear calendar = 2;
+}
+
+// Stored as structure of arrays.
+message EtfDistribution {
+  repeated DistributionType types = 1;
+  repeated int32 ex_dates = 2 [(semantics) = { type: DAY_TS }];
+  repeated float amounts = 3; 
 }
 
 message Etf {
+  uint32 id = 1;
+  uint32 security_id = 2;
+  // Fund company id.
+  uint32 company_id = 3;
+  EtfType type = 4;
+
+  message Header {
+    int32 ts = 1 [(semantics) = { type: DAY_TS }];
+    uint32 bench_id = 2;
+    EtfStrategyType strategy = 3;
+    EtfReplicationType replication = 4;
+    string full_name = 5;
+    // homepage for the ETF in the fund company website.
+    string url = 6;
+  }
+  // Although these fields are pretty stable, they can change over time.
+  // In such case, this will contain more than 1 element.
+  // Elements are ordered from most to less recent.
+  repeated Header header = 5 [(consistency) = { type: OVERLAID }];
+}
+
+message EtfReport {
+  uint32 id = 1;
+  uint32 etf_id = 2;
+  int32 report_ts = 3 [(semantics) = { type: DAY_TS }];
+  uint32 currency_id = 4;
+  EtfPortfolio portfolio = 5;
+  EtfPerformance performance = 6;
+  EtfFees fees = 7;
+  EtfDistribution distribution = 8;
+}
+
+message MutualFund {
+  uint32 id = 1;
+}
+
+message Index {
+  uint32 id = 1;
 }
 

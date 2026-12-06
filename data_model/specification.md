@@ -1,0 +1,22 @@
+# Data model
+
+## Goals and limitations
+
+* The model must be as compact as possible.
+* The model must have built-in consistency checks.
+* The model must be queriable by fast-cheap models (ex claude-haiku).
+  This means the semantics should be simple enough it can translate english into concrete queries.
+
+* We are not Bloomberg: perfect data and precise representation of the complexity of an instrument are out of reach.
+  Instead we will focus on being 99% correct and introduce simplifications to standardize instruments
+  across several dimensions to allow analytics.
+
+## Best effort
+
+* To save space decimal values are represented using single precision.
+  We may loose precision for big numbers like a company revenue. That is OK.
+
+## Check model soundness
+
+* fix typos and proto syntax errors.
+* did i make a mistake? bad taxonomy, model lacks something fundamental about a particular financial asset, ...
