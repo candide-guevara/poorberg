@@ -4,3 +4,224 @@ option go_package = "./data_model";
 
 import "data_model/common.proto";
 import "data_model/meta.proto";
+
+message CorpAction {
+  // In case of spinoffs this is the parent company.
+  uint32 company_id = 1;
+  enum DividendType {
+    UNDEFINED = 0;
+    CASH = 1;
+    // Dilutive, new shares are created for paying in kind the dividend.
+    SCRIP = 2;
+    // Potentially dilutive, the company can release treasury shares or buy on the open market.
+    DRIP = 3;
+  }
+  enum OfferingType {
+    UNDEFINED = 0;
+    IPO = 1;
+    VANILLA_BOND = 2;
+    // Follow-up offering of regular stock.
+    VANILLA_STOCK = 3;
+    CONV_BOND = 4;
+    CONV_PREF_STOCK = 5;
+    PERPETUAL_BOND = 6;
+    PERPETUAL_PREF_STOCK = 7;
+  }
+  // Fund distributions are NOT here, refer to the `Fund` table.
+  message Distribution {
+    DistributionType distr_type = 1;
+    DividendType div_type = 2;
+    float amount = 3;
+    uint32 security_id = 4;
+    uint32 currency_id = 5;
+  }
+  // If a stock split causes trigger a split in an assotiated ADR/GDR,
+  // that split is keyed on the depositary company.
+  // These events should trigger a re-write of the prices table.
+  message StockSplit {
+    // For example for a 3-for-2 split we have { from: 3.0, into: 2.0 }.
+    float from = 1;
+    float into = 2;
+    uint32 security_id = 3;
+  }
+  enum CallableType {
+    UNDEFINED = 0;
+    // The company can choose to convert before the agreed date.
+    EARLY_CALL = 1;
+    NON_CALLABLE = 2;
+  }
+  enum ConversionRateType {
+    UNDEFINED = 0;
+    // Conversion rate depends on par value and stock price at the conversion date.
+    FIXED = 1;
+    // Converts at a fixed premium/discount from market price at conversion date.
+    PREMIUM = 2;
+    // Convert ratio depends on market price at conversion date.
+    // Includes reverse convertibles and CoCos.
+    SLIDING_SCALE = 3;
+    // Includes both full ratchet and weighted average where the conversion rate
+    // is contingent on future offerings.
+    ANTI_DILUTION = 4;
+  }
+  enum UnpaidDividends {
+    UNDEFINED = 0;
+    // Missed payments are lost to the stock holder.
+    LOST = 1;
+    // Missed payments will be paid in cash at a later date.
+    CUMULATIVE = 2;
+    // Missed payments will be paid in shares at a later date.
+    PAYMENT_IN_KIND = 3;
+  }
+  // Aka over-allotment.
+  // Usually capped at 15% but clauses may allow flexibility for a lower percentage.
+  enum GreenshoeType {
+    UNDEFINED = 0;
+    // The company creates and issues brand-new shares.
+    DILUTIVE = 1;
+    // Insiders/existing shareholders sell existing shares.
+    NON_DILUTIVE = 2;
+    // The company is forced to buy back shares.
+    REVERSE = 3;
+  }
+  message Offering {
+    OfferingType type = 1;
+    float total_amount = 2;
+    // For preferred stock and bonds: par value
+    // For vanilla stock: offering price
+    // Value for full share (sometimes there are depositary shares, we do not care about those).
+    float par_value = 3;
+    // Null for common stock.
+    // Interest or fixed dividend payouts for preferred stock.
+    // Annual rate.
+    optional float interest_rate = 4;
+    // Only for preferred stock.
+    UnpaidDividends unpaid_policy = 5;
+    // Null for bonds.
+    // Whether a share grants voting rights, if so how many votes per share.
+    optional uint32 voting_rights = 6;
+    // Maturity date for bonds.
+    // Conversion date for preferred stock.
+    optional int32 maturity = 7 [(semantics) = { type: EPOCH_DAYS }];
+    CallableType callable = 8;
+    ConversionRateType conv_rate = 9;
+    GreenshoeType greenshoe = 10;
+    // For stock offerings there may be lock-up periods after an offering
+    // during which selling, transferring, or hedging shares is prohibited.
+    optional uint32 lock_up_days = 11;
+    uint32 security_id = 12;
+    uint32 currency_id = 13;
+  }
+  enum AcquisitionSide {
+    UNDEFINED = 0;
+    ACQUISITION = 1;
+    // The counter party to the acquirer.
+    SALE = 2;
+    // The sale concerns only part of the business.
+    DIVESTITURE = 3;
+  }
+  enum CompensationType {
+    UNDEFINED = 0;
+    STOCK_XCHNG = 1;
+    MIXED_CASH_STOCK = 2;
+  }
+  enum PremiumMetricType {
+    UNDEFINED = 0;
+    // Preferred premium metric: TTM revenue / total transaction price.
+    TRAILING_REVENUE_PREMIUM = 1;
+    // Forward revenue / total transaction price.
+    FORWARD_REVENUE_PREMIUM = 2;
+    // market_cap (or equity value) / total transaction price.
+    MARKET_CAP_PREMIUM = 3;
+    // EBITDA / total transaction price.
+    EBITDA_PREMIUM = 4;
+    // paid price per share / "regular" share price
+    // "Regular" may vary by deal: 90 VWAP (preferred) or something else...
+    SHARE_PREMIUM = 5;
+  }
+  enum AcquisitionType {
+    UNDEFINED = 0;
+    // Only a percentage of the company's shares were bought.
+    PARTIAL = 1;
+    TOTAL = 2;
+  }
+  // In order NOT to duplicate information, only the acquirer company will contain
+  // the full details for the M&A.
+  message Acquisition {
+    AcquisitionSide side = 1;
+    AcquisitionType type = 2;
+    uint32 currency_id = 3;
+    // The cost for the acquirer.
+    // This is a notional amount: some deals involve share exchanges or shares a private and have opaque valuations
+    // or have esoteric shareholder compensation clauses.
+    // In any case this, this value should take into account all types of compensation now and in the future.
+    float transaction_cost = 4;
+
+    CompensationType compensation = 5;
+    float share_exch_ratio = 6;
+
+    repeated PremiumMetricType premium_types = 7;
+    repeated float premium_ratio = 8;
+  }
+  // Aka "merger of equals" or consolidation.
+  message Merger {
+    // The resulting entity from the merger.
+    uint32 resulting_id = 1;
+    float share_exch_ratio = 2;
+  }
+  enum SpinOffType {
+    UNDEFINED = 0;
+    // The parent company separates a division into a standalone public company and distributes the new shares to existing parent shareholders.
+    PURE = 1;
+    // The parent company's shareholders are offered shares in a subsidiary, but they have to choose between holding shares of the subsidiary or the parent.
+    // They are free to exchange some or all of the shares held in the parent company for shares in the subsidiary.
+    SPLIT = 2;
+    // The parent spins off a subsidiary and sells a minority stake to the public via an IPO.
+    // A carve-out may precede the spin-off of the subsidiary to the parent company's shareholders.
+    // For such a future spin-off to be tax-free, it has to satisfy the 80% control requirement: no more than 20% of the subsidiary's stock can be offered in an IPO.
+    CARVE_OUT = 3;
+  }
+  message SpinOff {
+    SpinOffType type = 1;
+    // For pure spinoffs this is the rate of shares.
+    // For splitoffs this is the value of the new company investors who switch will get.
+    float exch_ratio = 2;
+  }
+  enum EffectOnInvestor {
+    UNDEFINED = 0;
+    // An investor in the company involved in the corp action will see its stake diluted as a result of it.
+    // Use you best judgement when deciding this, there are not hard rules.
+    DILUTIVE = 1;
+  }
+  // Too esoteric to be standardized.
+  message MiscCorpAction {
+    EffectOnInvestor effect = 1;
+  }
+  message Event {
+    // Events may involve several parties (ex: the seller and buyer), we need an id to link them.
+    fixed32 id = 1;
+    // The company id for the otherside of the deal in case of acquisitions,spinoffs,mergers...
+    uint32 counterparty_id = 2;
+    // The date when this was officially communicated.
+    int32 date = 3 [(semantics) = { type: EPOCH_DAYS }];
+    // For dividends: the ex-date
+    // For splits: the open time of the exchange for the primary listing.
+    sfixed64 inforce_ts = 4 [(semantics) = { type: EPOCH_TS }];
+
+    // Note that complex real life corporate actions may be modelled by several `Event`s.
+    // For example a Reverse Morris Trust will involve a pure spin-off and acquisition events.
+    // In such case there will be `Event`s related to the Reverse Morris Trust in 4 companies:
+    // the parent, the spunoff child, the merger counterpart and the final merged entity.
+    oneof {
+      Distribution distribution = 1;
+      StockSplit split = 2;
+      Offering offering = 3;
+      Merger merger = 4;
+      Acquisition acquisition = 5;
+      SpinOff spinoff = 6;
+      MiscCorpAction misc = 7;
+    }
+  }
+  // Ordered by most recent dates first.
+  repeated Events events = 5;
+}
+

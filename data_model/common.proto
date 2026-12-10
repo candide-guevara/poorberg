@@ -2,7 +2,6 @@ syntax = "proto3";
 package poorberg.data_model;
 option go_package = "./data_model";
 
-import "google/type/date.proto";
 import "data_model/meta.proto";
 
 enum ValueSource { 
@@ -42,6 +41,15 @@ enum Continent {
   MIDDLE_EAST = 6;
   CONTINENTAL_ASIA = 7;
   ASIA_PACIFIC = 8;
+}
+
+enum DistributionType {
+  UNDEFINED = 0;
+  QUALIFIED_DIVIDEND = 1;
+  UNQUALIFIED_DIVIDEND = 2;
+  INTERESTS_DISTR = 3;
+  CAPITAL_GAINS_DISTR = 4;
+  RETURN_OF_CAPITAL_DISTR = 5;
 }
 
 message Value {
@@ -96,7 +104,7 @@ message IndustryClassification {
     ICB = 2;
   }
   Type type = 2;
-  string revision_name = 3;
+  int32 revision = 3 [(semantics) = { type: EPOCH_DAYS }];
 
   // Best effort some nodes may not have an equivalent.
   message GicsEquivalent {
@@ -125,8 +133,7 @@ message MarketClassification {
     FTSE = 2;
   }
   Type type = 2;
-  int32 revision_ts = 3 [(semantics) = { type: DAY_TS }];
-  string revision_name = 4;
+  int32 revision = 3 [(semantics) = { type: EPOCH_DAYS }];
 
   // Each classification will have different buckets but we can standardize them like this.
   enum MarketType {
@@ -141,7 +148,7 @@ message MarketClassification {
     string full_name = 2;
     repeated uint32 country_ids = 3;
   }
-  repeated Buckets buckets = 5;
+  repeated Buckets buckets = 4;
 }
 
 message Exchange {
@@ -156,26 +163,31 @@ message Exchange {
 
 message Ticker {
   // Tickers are not unique across all exchanges.
-  // Tickers can be recycled for a new company.
   // A single security can have multiple tickers.
   // For these reasons we need to introduce our own unique ID.
   uint32 id = 1;
   // ex: GOOG, AAPL...
   string ticker = 2;
   uint32 exchange_id = 3;
-  uint32 security_id = 4;
-  uint32 currency_id = 5;
+
   enum Listing {
     UNDEFINED = 0;
     PRIMARY = 1;
     SECONDARY = 2;
     DELISTED = 3;
   }
-  Listing listing = 6;
+  message Details {
+    uint32 security_id = 1;
+    uint32 currency_id = 2;
+    Listing listing = 3;
+  }
+  // Tickers can be recycled for a new company.
+  // The more recent details come first.
+  repeated Details details = 4 [(consistency) = { type: OVERLAID }];
 }
 
 message Security {
-  option (sql_meta) = { type: TABLE };
+  option (db_meta) = { type: TABLE };
   uint32 id = 1;
   // https://www.isin.org/
   string isin = 2;
@@ -184,32 +196,41 @@ message Security {
     STOCK = 1;
     // Both ADRs and GDRs.
     ADR = 2;
-    // See the ETF table to know the subtype.
+    // See the fund table to know the subtype.
     ETF = 3;
-    // See the mutual fund table to know the subtype.
+    // See the fund table to know the subtype.
     MUTUAL_FUND = 4;
+    INDEX = 5;
+    // The security is no longer active: it cannot be traded and does not generate any cash flows.
+    NOT_ACTIVE = 6;
   }
   Type type = 3;
-  // For ADRs this is the underlying company.
-  // For ETFs this is the fund company (ex: for ishares ETFs it is blackrock).
-  uint32 company_id = 4 [(sql_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
-  repeated uint32 ticker_ids = 5;
-  // For ADRs this is the foreign security.
-  uint32 underlying_id = 6;
+  // For ADRs this is the depositary company.
+  // For ETFs/Mutual Funds this is the fund company (ex: for ishares ETFs it is blackrock).
+  // For indices this is the index provider.
+  uint32 company_id = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  // ADRs ONLY: this is the foreign security.
+  uint32 underlying_id = 5;
+  repeated uint32 ticker_ids = 6;
 }
 
 message Company {
-  option (sql_meta) = { type: TABLE };
-  uint32 id = 1 [(sql_meta) = { type: UNIQUE_PRIMARY_ID }];
-  string common_name = 2 [(sql_meta) = { type: REGULAR_COL }];
-  // Companies may change names, ex: Meta was called facebook.
-  repeated other_names = 3;
-  // https://lei.bloomberg.com/
-  string lei = 4 [(sql_meta) = { type: REGULAR_COL }];
-  // In case this is a subsidiary.
-  string parent_id = 5 [(sql_meta) = { type: FOREIGN_KEY }];
-  repeated uint32 security_ids = 6 [(consistency) = { type: FOREIGN_KEY }];
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+
+  message Details {
+    string name = 1;
+    // https://lei.bloomberg.com/
+    string lei = 2 [(db_meta) = { type: REGULAR_COL }];
+    // In case this is a subsidiary.
+    string parent_id = 3 [(db_meta) = { type: FOREIGN_KEY }];
+    repeated uint32 security_ids = 4 [(consistency) = { type: FOREIGN_KEY }];
+  }
+  // Corp actions will change a company details, we store them in an array
+  // to keep the history if needed.
+  // The more recent details come first.
+  repeated Details details = 2 [(consistency) = { type: OVERLAID }];
   // The first classification should correspond to the main company activity.
-  repeated uint32 gics_ids = 7 [(consistency) = { type: FOREIGN_KEY }];
+  repeated uint32 gics_ids = 3 [(consistency) = { type: FOREIGN_KEY }];
 }
 

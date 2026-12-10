@@ -6,7 +6,6 @@ syntax = "proto3";
 package poorberg.data_model;
 option go_package = "./data_model";
 
-import "google/type/date.proto";
 import "data_model/common.proto";
 import "data_model/meta.proto";
 
@@ -18,32 +17,56 @@ message FieldNote {
 
   enum Type {
     UNDEFINED = 0;
+    // Source document from which the data on the field was taken from.
+    // Useful to indicate the url for an fund/index report, company filling, corporate action...
+    SOURCE = 1;
     // Short explanation on how a value was calculated.
-    CALCULATION = 1;
+    CALCULATION = 2;
     // How a value was adjusted to fit our datamodel.
-    ADJUST = 2;
+    ADJUST = 3;
     // A particular event affect the value of the field during a particular occasion.
-    ONEOFF = 3;
+    ONEOFF = 4;
   }
   message Note {
     Type type = 1;
-    // Identifies the field within a proto, ex: `EarningReport.income.revenue` will be [3,1]
+    // Identifies the field within a proto, ex: `Company.name` will be [2]
+    // Leave empty if this is a comment for the whole row.
     repeated uint32 path = 2;
     // ONLY if the note is linked to a field in an array.
-    // Simple example : for linking to `MarketClassification.buckets[1]`, path = [5] and indexes = [1]
+    // Simple example : for linking to `MarketClassification.buckets[1]`, path = [4] and indexes = [1]
     // Complex example: for linking to `IndustryClassification.children[0].children[2]`, path = [5,5] and indexes = [0,2]
+    //
+    // WARNING: indexes are not stable, in many places we sort by recency so new additions will shift existing
+    //          elements to the right. This means that this must be updated when the row it refers to changes.
     repeated uint32 indexes = 3;
     // A *few* short sentences.
-    uint32 msg_id = 4;
-    // ONLY if context is needed to understand this note.
-    uint32 url_id = 5;
+    uint32 string_id = 4;
   }
   repeated Note notes = 5;
+}
+
+// Contains the comments attached to proto message field of the data model.
+// Useful for agents/humans to get semantic nuances that cannot be expressed solely using the message structure.
+message Comment {
+  // In which table the field is stored, see `SchemaMap`.
+  uint32 table_id = 1;
+
+  message Note {
+    // Identifies the field within a proto, ex: `Company.lei` will be [4]
+    // Leave empty if this is a comment for the root proto message.
+    repeated uint32 path = 1;
+    // If the comment is attached to an enum value then this is set to the enum name
+    // and `path` contains the index of the enum value.
+    string enum_name = 2;
+    uint32 string_id = 3;
+  }
+  repeated Note notes = 2;
 }
 
 message Strings {
   uint32 id = 1;
   string msg = 2;
+  // ONLY if context is needed to understand this `msg`.
   string url = 3;
 }
 

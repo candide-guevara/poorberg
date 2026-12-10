@@ -2,19 +2,15 @@ syntax = "proto3";
 package poorberg.data_model;
 option go_package = "./data_model";
 
-import "google/type/date.proto";
 import "data_model/common.proto";
 import "data_model/meta.proto";
 
 message EarningHeader {
-  uint32 company_id = 1;
-  Period period = 2;
-  google.type.Date period_start = 3;
-  google.type.Date period_end = 4;
-  uint32 standard_id = 5;
-  uint32 currency_id = 6;
-  // Where the original sources can be found.
-  repeated string url = 7;
+  Period period = 1;
+  int32 period_start = 2 [(semantics) = { type: EPOCH_DAYS }];
+  int32 period_end = 3 [(semantics) = { type: EPOCH_DAYS }];
+  uint32 accounting_std_id = 4;
+  uint32 currency_id = 5;
 }
 
 message IncomeStatement {
@@ -42,7 +38,7 @@ message BalanceSheet {
   // Shares of another company that is not a subsidiary.
   // Limited only to public companies.
   message StockHolding {
-    string isin = 1;
+    uint32 security_id = 1;
     Value share_count = 2;
   }
   repeated StockHolding stock_holdings = 9;
@@ -80,72 +76,18 @@ message OrderBook {
   Value added_orders = 3;
 }
 
-message EarningReport {
-  uint32 id = 1;
-  EarningHeader header = 2;
-  IncomeStatement income = 3;
-  BalanceSheet balance_sheet = 4;
-  CashFlowStatement cash_flow = 5;
-  repeated Guidance guidances = 6;
-  OrderBook order_book = 7;
-}
-
-message AnalystForecastHeader {
-  // The copmany that is being analyzed.
+message Earnings {
   uint32 company_id = 1;
-  // The ticker used for price estimates.
-  // This field allows to link the analyst report to an actual company.
-  uint32 ticker_id = 2; 
-  // The company which is performing the analysis (ex morningstar).
-  uint32 analyst_id = 3;
-  uint32 fiscal_year = 4;
-  uint32 currency_id = 5;
-  int32 forecasted_at = 6 [(semantics) = { type: DAY_TS }];
-  // Where the original sources can be found.
-  repeated string url = 7;
-}
-
-message AnalystEstimate {
-  Value revenue = 1;
-  Value diluted_eps = 2;
-  Value fcf = 3;
-  Value total_liabilities = 4;
-  // Other companies that the analyst considers as competitors or comparable.
-  repeated uint32 peer_ids = 5;
-  SubjectiveMeasures subjective = 6;
-}
-
-// These are subjective measures that cannot be perfectly proven by fundamentals.
-message SubjectiveMeasures {
-  // Every analyst has its own scale for subjective measures,
-  // here we try to homogenize to a single scale.
-  enum Scale {
-    UNDEFINED = 0;
-    NONE = 1;
-    LOW = 2;
-    MEDIUM = 3;
-    HIGH = 4;
-    EXTREME = 5;
+  message Report {
+    EarningHeader header = 1;
+    IncomeStatement income = 2;
+    BalanceSheet balance_sheet = 3;
+    CashFlowStatement cash_flow = 4;
+    repeated Guidance guidances = 5;
+    OrderBook order_book = 6;
   }
-  enum Advise {
-    UNDEFINED = 0;
-    STRONG_SELL = 1;
-    SELL = 2;
-    HOLD = 3;
-    BUY = 4;
-    STRONG_BUY = 5;
-  }
-  Scale moat = 1;
-  Scale uncertainty = 2;
-  Scale capital_alloc = 3;
-  Advise advise = 4;
-}
-
-// We only care about forecasts for full years.
-message AnalystForecast {
-  uint32 id = 1;
-  AnalystForecastHeader header = 2;
-  AnalystEstimate estimate = 3;
-  uint32 target_price_id = 4;
+  // Ordered by decreasing report end date.
+  // Second sorting key is the period type.
+  repeated Report reports = 2;
 }
 

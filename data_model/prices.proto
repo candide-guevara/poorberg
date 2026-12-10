@@ -2,13 +2,12 @@ syntax = "proto3";
 package poorberg.data_model;
 option go_package = "./data_model";
 
-import "google/type/date.proto";
 import "data_model/common.proto";
 import "data_model/meta.proto";
 
 message PriceSeries {
   // Depending on the type of the series, this will be foreign key
-  // to a ticker, etf or index.
+  // to a ticker, fund (for NAV series) or index.
   uint32 id = 1;
   enum Type {
     UNDEFINED = 0;
@@ -16,18 +15,11 @@ message PriceSeries {
     NAV = 2;
     INDEX = 3;
   }
-  message Daily {
-    google.type.Date date = 1;
-    // Only for tickers
-    optional float open = 2;
-    float close = 3;
-    // Only for tickers
-    optional float volume = 4;
-  }
+  // The timestamp at which the history starts.
+  // For tickers this is the closing time of the exchange.
+  // For funds and indices this is the cut-off time defined in their latest methodology.
+  sfixed64 init_ts = 2 [(semantics) = { type: EPOCH_TS }];
   // For compact storage we use Structure of Arrays instead of `Daily`.
-  // But the API should present to callers `Daily` for simplicity.
-  // The date at which the history starts.
-  google.type.Date init_date = 2;
   // Add `day_offsets` to `init_date` to get the date at the i-th element of the array.
   repeated uint32 day_offsets = 3;
   repeated float closes = 4;
@@ -44,7 +36,7 @@ message TargetPrice {
   uint32 security_id = 2;
 
   message Point {
-    int32 forecasted_at = 1 [(semantics) = { type: DAY_TS }];
+    int32 forecasted_at = 1 [(semantics) = { type: EPOCH_DAYS }];
     float target = 2;
     // These are specific to morningstar ratings.
     optional float ms_1_star = 3;
@@ -66,8 +58,9 @@ message AvgExchangeRate {
   Period period = 2;
   message Rate {
     // Start of the window used to average the rate.
-    // The end data can be inferred from `period`.
-    int32 from = 1 [(semantics) = { type: DAY_TS }];
+    // The end time is the start of the next `Rate` element. Or now for the last element.
+    // Always lands on the WMR Closing Spot Rate time.
+    sfixed64 from_ts = 2 [(semantics) = { type: EPOCH_TS }];
     float r = 2;
     float stddev = 3;
   }

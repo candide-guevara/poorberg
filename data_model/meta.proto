@@ -5,19 +5,38 @@ option go_package = "./data_model";
 import "google/protobuf/descriptor.proto";
 import "google/protobuf/timestamp.proto";
 
-// Used to transform the data model protos into a SQL database.
-message SqlMetadata {
+// Annotations to transform the data model protos into a database schema.
+message DbMetadata {
   enum Type {
     UNDEFINED = 0;
     // Indicates that a table should be created from a proto message.
+    // The first field of the proto message should be an integer id.
     // Every table will have a row in table `SchemaMap` to map its name to an integer id.
     TABLE = 1;
     // Like the above but do not create a blob column.
     TABLE_NO_BLOB = 2;
-    // The field is a primary id which should generated using `INTEGER PRIMARY KEY AUTOINCREMENT`.
+    // The field is a primary integer id.
+    // Ids must be unique, it should NEVER be recycled.
+    // The id is ALWAYS STRICTLY POSITIVE. 
     UNIQUE_PRIMARY_ID = 3;
     PRIMARY_FOREIGN_KEY = 4;
     FOREIGN_KEY = 5;
+    // A proto field must be made into a column. Example:
+    // message Foo { 
+    //   option (db_meta) = { type: TABLE };
+    //   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+    //   string col = 2 [(db_meta) = { type: REGULAR_COL }];
+    // } 
+    // The resulting FooTable will have 2 columns.
+    // This may entail "hoisting" fields on nested messages. Example:
+    // message Bar { 
+    //   option (db_meta) = { type: TABLE };
+    //   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+    //   message Baz { string col = 1 [(db_meta) = { type: REGULAR_COL }]; }
+    //   Baz baz = 2;
+    // } 
+    // Hoisting is allowed on repeated fields, in such case only the first element is hoisted.
+    // `REGULAR_COL` is only valid in table messages or their nested children.
     REGULAR_COL = 6;
     // Like `REGULAR_COL` but also create an index on it.
     INDEX_COL = 7;
@@ -28,11 +47,11 @@ message SqlMetadata {
 }
 
 // Tags fields so that certain consistency checks are enforced by code.
-// Used when consistency constraints cannot be modelled in SQL.
 message Consistency {
   enum Type {
     // Applies to repeated fields.
     // The foreign constraint applies to every element.
+    // The id is ALWAYS STRICTLY POSITIVE. 
     FOREIGN_KEY = 0;
     // This enum value should never be persisted to storage.
     NO_PERSIST = 1;
@@ -45,6 +64,8 @@ message Consistency {
     // Note: if any element is set in an overlaid element then it MUST also be set in the first element.
     //       the goal is to read only the first element in most cases unless historical data is needed.
     OVERLAID = 2;
+    // This integer must always be > 0.
+    STRICTLY_POSITIVE = 3;
   }
   Type type = 1;
 }
@@ -53,7 +74,12 @@ message Consistency {
 message SemanticsTag {
   enum Type {
     // Number of days since the unix epoch.
-    DAY_TS = 0;
+    // Timezone-agnostic, this is meant to represent a date as opposed to a point in time.
+    // Example: "2025/jun/16 01:00:00 CEST" translate to the number of days between 1970/jan/01 and 2025/jun/16,
+    // instead of 2025/jun/15 (which is the date when time is translated to UTC).
+    EPOCH_DAYS = 0;
+    // Timestamp in epoch seconds.
+    EPOCH_TS = 1;
   }
   Type type = 1;
 }
@@ -63,7 +89,7 @@ message DefaultValue {
 }
 
 extend google.protobuf.FieldOptions {
-  SqlMetadata sql_meta = 50001;
+  DbMetadata db_meta = 50001;
   Consistency consistency = 50002;
   DefaultValue default = 50003;
   SemanticsTag semantics = 50004;
@@ -71,7 +97,7 @@ extend google.protobuf.FieldOptions {
 
 // Contains metadata for the data model as a whole.
 message DataModel {
-  option (sql_meta) = { type: TABLE };
+  option (db_meta) = { type: TABLE };
   message SchemaVersion {
     // Bump for NON backward compatible schema changes.
     major = 1 [ (default) = { _uint32: 1 } ];
@@ -84,7 +110,7 @@ message DataModel {
 }
 
 message SchemaMap {
-  option (sql_meta) = { type: TABLE_NO_BLOB };
+  option (db_meta) = { type: TABLE_NO_BLOB };
   uint32 id = 1;
   string name = 2;
 }

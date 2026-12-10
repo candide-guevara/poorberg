@@ -5,44 +5,36 @@ option go_package = "./data_model";
 import "data_model/common.proto";
 import "data_model/meta.proto";
 
-enum EtfType {
+enum FundAssetsType {
   UNDEFINED = 0;
   STOCK = 1;
   BOND = 2;
   SINGLE_STOCK = 3;
+  OPTIONS = 4;
 }
 
-enum EtfStrategyType {
+enum FundStrategyType {
   UNDEFINED = 0;
   INDEX = 1;
   FACTOR = 2;
 }
 
-enum EtfReplicationType {
+enum FundReplicationType {
   UNDEFINED = 0;
   PHYSICAL = 1;
   SAMPLED = 2;
-  // Includes both Unfunded/funded Swap ETFs.
+  // Includes both Unfunded/funded Swap Funds.
   SYNTHETIC = 3;
 }
 
-enum DistributionType {
-  UNDEFINED = 0;
-  QUALIFIED_DIVIDEND = 1;
-  UNQUALIFIED_DIVIDEND = 2;
-  INTERESTS = 3;
-  CAPITAL_GAINS = 4;
-  RETURN_OF_CAPITAL = 5;
-}
-
-message EtfFees {
+message FundFees {
   float ter = 1;
   float entry = 2;
   float exit = 3;
 }
 
 // Note `weight` values are between [0,1].
-message EtfPortfolio {
+message FundPortfolio {
   message Breakdown {
     // Can be a security, classification, country...
     uint32 id = 1;
@@ -64,15 +56,15 @@ message EtfPortfolio {
 }
 
 // Performance for total return.
-message EtfPerformance {
+message FundPerformance {
   message Cumulative {
-    int32 as_of = 1 [(semantics) = { type: DAY_TS }];
+    int32 as_of = 1 [(semantics) = { type: EPOCH_DAYS }];
     // Stored by increasing number of months.
     repeated uint32 months = 2;
     repeated float navs = 3;
     repeated float benchs = 4;
   }
-  // Example to say the etf has gained 5% in the last 3 years compared to the benchmark's 4%:
+  // Example to say the fund has gained 5% in the last 3 years compared to the benchmark's 4%:
   // { months: 36, nav: [.05], bench: [.04] }
   Cumulative cumulative = 1;
 
@@ -86,50 +78,89 @@ message EtfPerformance {
 }
 
 // Stored as structure of arrays.
-message EtfDistribution {
+message FundDistribution {
   repeated DistributionType types = 1;
-  repeated int32 ex_dates = 2 [(semantics) = { type: DAY_TS }];
+  repeated int32 ex_dates = 2 [(semantics) = { type: EPOCH_DAYS }];
   repeated float amounts = 3; 
 }
 
-message Etf {
-  uint32 id = 1;
-  uint32 security_id = 2;
-  // Fund company id.
-  uint32 company_id = 3;
-  EtfType type = 4;
+message FundReport {
+  int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
+  uint32 currency_id = 2;
+  FundPortfolio portfolio = 3;
+  FundPerformance performance = 4;
+  FundFees fees = 5;
+  FundDistribution distribution = 6;
+}
+
+message Fund {
+  // The security determines whether this is an ETF or mutual fund.
+  uint32 security_id = 1;
+  FundAssetsType asset_type = 2;
 
   message Header {
-    int32 ts = 1 [(semantics) = { type: DAY_TS }];
+    int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
     uint32 bench_id = 2;
-    EtfStrategyType strategy = 3;
-    EtfReplicationType replication = 4;
+    FundStrategyType strategy = 3;
+    FundReplicationType replication = 4;
     string full_name = 5;
-    // homepage for the ETF in the fund company website.
-    string url = 6;
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.
   // Elements are ordered from most to less recent.
-  repeated Header header = 5 [(consistency) = { type: OVERLAID }];
+  repeated Header header = 3 [(consistency) = { type: OVERLAID }];
+  repeated FundReport reports = 4;
 }
 
-message EtfReport {
-  uint32 id = 1;
-  uint32 etf_id = 2;
-  int32 report_ts = 3 [(semantics) = { type: DAY_TS }];
-  uint32 currency_id = 4;
-  EtfPortfolio portfolio = 5;
-  EtfPerformance performance = 6;
-  EtfFees fees = 7;
-  EtfDistribution distribution = 8;
-}
-
-message MutualFund {
-  uint32 id = 1;
+message IndexReport {
+  int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
+  FundPortfolio portfolio = 2;
 }
 
 message Index {
-  uint32 id = 1;
+  uint32 security_id = 1;
+  FundAssetsType asset_type = 2;
+
+  enum DistributionMethodology {
+    UNDEFINED = 0;
+    // Tracks price changes without incorporating distributions.
+    PRICE = 1;
+    // Total return: includes distributions without any taxes.
+    TR_GROSS = 2;
+    // Total return: includes distributions net of foreign withholding taxes.
+    TR_WHT = 3;
+    // Total return: includes distributions net of all taxes (in the context of a particular country).
+    TR_NET = 4;
+  }
+  enum WeightMethodology {
+    UNDEFINED = 0;
+    // Weights components based on nominal price of a single share.
+    PRICE = 1;
+    // Weights components based on the market value of the free-float shares of the company.
+    FF_MARKET_CAP = 2;
+    // Like `FF_MARKET_CAP` but does not stricly respect free-float for some companies.
+    DODGY_MARKET_CAP = 3;
+    // Weights components based on the market value of all the shares of the company.
+    FULL_MARKET_CAP = 4;
+    EQUAL_WEIGHT = 5;
+    // Aka Smart Beta.
+    // Weights components based on financial metrics or specific statistical drivers of return.
+    FACTORS = 6;
+  }
+  message Header {
+    int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
+    DistributionMethodology distr_method = 2;
+    WeightMethodology w_method = 3;
+    // In case weights are capped, the max weight any single component can have.
+    float max_w_cap = 4;
+    string full_name = 5;
+  }
+  // Although these fields are pretty stable, they can change over time.
+  // In such case, this will contain more than 1 element.
+  // Elements are ordered from most to less recent.
+  repeated Header header = 3 [(consistency) = { type: OVERLAID }];
+
+  // Some data here may be hard to obtain given that index weights can be propietary information.
+  repeated IndexReport reports = 4;
 }
 
