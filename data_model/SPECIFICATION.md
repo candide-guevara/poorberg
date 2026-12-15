@@ -1,4 +1,8 @@
-# Data model
+# Folder specs
+
+The goal of this folder is to define the datamodel used to represent financial data.
+
+IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected agent behavior.
 
 ## Goals and limitations
 
