@@ -190,7 +190,7 @@ message Security {
   option (db_meta) = { type: TABLE };
   uint32 id = 1;
   // https://www.isin.org/
-  string isin = 2;
+  string isin = 2 [(db_meta) = { type: INDEX }];
   enum Type {
     UNDEFINED = 0;
     STOCK = 1;
@@ -221,9 +221,9 @@ message Company {
   message Details {
     string name = 1;
     // https://lei.bloomberg.com/
-    string lei = 2 [(db_meta) = { type: REGULAR_COL }];
+    string lei = 2;
     // In case this is a subsidiary.
-    string parent_id = 3 [(db_meta) = { type: FOREIGN_KEY }];
+    uint32 parent_id = 3 [(db_meta) = { type: FOREIGN_KEY }];
     repeated uint32 security_ids = 4 [(consistency) = { type: FOREIGN_KEY }];
   }
   // Corp actions will change a company details, we store them in an array

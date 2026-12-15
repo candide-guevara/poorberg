@@ -3,7 +3,6 @@ package poorberg.data_model;
 option go_package = "./data_model";
 
 import "google/protobuf/descriptor.proto";
-import "google/protobuf/timestamp.proto";
 
 // Annotations to transform the data model protos into a database schema.
 message DbMetadata {
@@ -13,33 +12,33 @@ message DbMetadata {
     // The first field of the proto message should be an integer id.
     // Every table will have a row in table `SchemaMap` to map its name to an integer id.
     TABLE = 1;
-    // Like the above but do not create a blob column.
-    TABLE_NO_BLOB = 2;
     // The field is a primary integer id.
     // Ids must be unique, it should NEVER be recycled.
     // The id is ALWAYS STRICTLY POSITIVE. 
-    UNIQUE_PRIMARY_ID = 3;
-    PRIMARY_FOREIGN_KEY = 4;
-    FOREIGN_KEY = 5;
-    // A proto field must be made into a column. Example:
+    UNIQUE_PRIMARY_ID = 2;
+    PRIMARY_FOREIGN_KEY = 3;
+    FOREIGN_KEY = 4;
+    // A proto field to be indexed. The index is NOT persisted but created on the fly
+    // when the file is opened. Example:
     // message Foo { 
     //   option (db_meta) = { type: TABLE };
     //   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
-    //   string col = 2 [(db_meta) = { type: REGULAR_COL }];
+    //   string col = 2 [(db_meta) = { type: INDEX }];
     // } 
-    // The resulting FooTable will have 2 columns.
+    // The resulting FooTable will have an index mapping `col` to row ids.
     // This may entail "hoisting" fields on nested messages. Example:
     // message Bar { 
     //   option (db_meta) = { type: TABLE };
     //   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
-    //   message Baz { string col = 1 [(db_meta) = { type: REGULAR_COL }]; }
+    //   message Baz { string col = 1 [(db_meta) = { type: INDEX }]; }
     //   Baz baz = 2;
     // } 
     // Hoisting is allowed on repeated fields, in such case only the first element is hoisted.
-    // `REGULAR_COL` is only valid in table messages or their nested children.
-    REGULAR_COL = 6;
-    // Like `REGULAR_COL` but also create an index on it.
-    INDEX_COL = 7;
+    // `INDEX` is only valid in table messages or their nested children.
+    // The proto field must be scalar. Strings will be truncated at 255 bytes.
+    // TIP: `INDEX` should be among the first fields of a message, that way the index can be built 
+    // by deserialising only the head of the message.
+    INDEX = 5;
   }
   Type type = 1;
   // Keep empty for a self-referencing foreign key.
@@ -49,12 +48,8 @@ message DbMetadata {
 // Tags fields so that certain consistency checks are enforced by code.
 message Consistency {
   enum Type {
-    // Applies to repeated fields.
-    // The foreign constraint applies to every element.
-    // The id is ALWAYS STRICTLY POSITIVE. 
-    FOREIGN_KEY = 0;
     // This enum value should never be persisted to storage.
-    NO_PERSIST = 1;
+    NO_PERSIST = 0;
     // Applies to repeated fields.
     // To be space efficient, elements will be overlaid like this:
     // For a message with fields { f1, f2, f3 } and values
@@ -63,14 +58,14 @@ message Consistency {
     // overlaid_f = [ {f1:3, f2:2, f3:4}, {f1:3, f2:2, f3:1}, {f1:6, f2:2, f3:7} ]
     // Note: if any element is set in an overlaid element then it MUST also be set in the first element.
     //       the goal is to read only the first element in most cases unless historical data is needed.
-    OVERLAID = 2;
+    OVERLAID = 1;
     // This integer must always be > 0.
-    STRICTLY_POSITIVE = 3;
+    STRICTLY_POSITIVE = 2;
   }
   Type type = 1;
 }
 
-// Added semantics to a type.
+// Added semantics to a field.
 message SemanticsTag {
   enum Type {
     // Number of days since the unix epoch.
@@ -96,22 +91,21 @@ extend google.protobuf.FieldOptions {
 }
 
 // Contains metadata for the data model as a whole.
+// The table should be a single row.
 message DataModel {
   option (db_meta) = { type: TABLE };
   message SchemaVersion {
     // Bump for NON backward compatible schema changes.
     major = 1 [ (default) = { _uint32: 1 } ];
     // Bump for backward compatible schema changes.
-    // Examples: adding a column, backward compatible change on a proto message...
+    // Examples: backward compatible change on a proto message, add a new table...
     minor = 2 [ (default) = { _uint32: 1 } ];
   }
   SchemaVersion schema_version = 1;
-  google.protobuf.Timestamp updated_at = 2;
-}
+  sfixed64 updated_at = 2 [ (semantics) = { type: EPOCH_TS } ];
 
-message SchemaMap {
-  option (db_meta) = { type: TABLE_NO_BLOB };
-  uint32 id = 1;
-  string name = 2;
+  // Mapping from table IDs to their names.
+  repeated uint32 id = 1;
+  repeated string name = 2;
 }
 
