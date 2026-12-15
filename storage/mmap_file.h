@@ -7,7 +7,7 @@ constexpr size_t K_MAX_FILE_SIZE = 4GB;
 
 // These are the first few bytes of the file so it should be alligned to a cache line when we mmap.
 struct MmapFileHeader {
-  constexptr size_t kMaxChunkLen = 160MB;
+  constexptr size_t kMaxChunkLen = 16MB;
   // Hash for the file content until `write_head` (starting after `sizeof(md5_hash)` of course).
   // Segments tracked by `holes` must be ignored.
   uint64_t md5_hash;
@@ -16,14 +16,16 @@ struct MmapFileHeader {
   // The files will be capped at 4GB, we do not need a wider integer.
   // By definition `write_head >= sizeof(MmapFileHeader)`.
   uint32_t write_head;
+  constexpr uint16_t kMajorVers = 1;
   const uint16_t major_version;
+  constexpr uint16_t kMinorVers = 1;
   const uint16_t minor_version;
   // BEST EFFORT tracking of unused space (tagged with `MmapHandle.UnsafeClear`).
   // An aray of (start_offset, len) tracking space that can be reused.
   // Note: by definition `start_offset > 0` so any entry where the offset is zero can be ignored.
   // Holes here may be re-used by `SafeWrite` if they can accomodate the data size.
   // If we fill all the slots available then new holes cannot be tracked, that is OK.
-  constexptr size_t kMaxHoles = 500;
+  constexpr size_t kMaxHoles = 500;
   std::array<std:pair<uint32_t, uint32_t>, kMaxHoles> holes;
   // `padding` must be zeroed out.
   const std::array<char, x> padding;
@@ -50,9 +52,10 @@ class MmapHandle {
    // Sets `has_writes_`.
    Scope WriteScope(bool end_scope_flush) ABSL_LOCKS_EXCLUDED(mu_);
   
-   absl::StatusOr<char*> Read(size_t at, size_t len) ABSL_SHARED_LOCKS_REQUIRED(mu_);
+   absl::StatusOr<char*> Read(size_t at, size_t len) const ABSL_SHARED_LOCKS_REQUIRED(mu_);
 
-   // Write methods will return the start address at which the blob was written.
+   // Write methods will return the start offset at which the blob was written.
+   // If padding was added, this is the offset AFTER the padding.
 
    // Writes `buf`, may add zeroed-out padding to make sure the buffer is written to the specified allignment.
    // `buf` may be written to a hole or the appended at then, callers must NOT assume data will always be appended. 
@@ -61,12 +64,12 @@ class MmapHandle {
    //
    // This method is "safe" because existing pointers are still valid, no data was moved.
    // Implementations should record the write in `MmapFileHeader` as the LAST step of the process. 
-   absl::StatusOr<char*> SafeWrite(char* buf, size_t len, size_t align) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
+   absl::StatusOr<uint32_t> SafeWrite(char* buf, size_t len, size_t align) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
 
    // Write in place.
    // There is NO safety here: the write can overflow to other blobs.
    // Higler layers MUST make sure pointers to the overwritten region are invalidated.
-   absl::StatusOr<char*> UnsafeWrite(char* buf, size_t at, size_t len) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
+   absl::StatusOr<uint32_t> UnsafeWrite(char* buf, size_t at, size_t len) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
 
    // Marks a segment of the file as free so it may be re-used.
    // Zeroes out the cleared segment.
@@ -94,6 +97,7 @@ class MmapHandle {
 }
 
 // zero copy: mmap the file and returns a pointer to the struct in memory.
+// If the file does not exist, create it with a size of `MmapFileHeader.kMaxChunkLen`.
 // Makes sure the file is the correct:
 // * magic number matches
 // * version is supported

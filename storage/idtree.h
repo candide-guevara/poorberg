@@ -3,6 +3,7 @@
 namespace poorberg::storage {
 
 // An IdTree uses different structures depending on its size and fullness.
+// Objects of this class are full value types.
 //
 // TIP: ids are ALWAYS STRICKLY POSITIVE, you can use 0 to denote an empty entry.
 //
@@ -57,29 +58,67 @@ class IdTreeTemplate {
   constexpr size_t kMaxLevels = 4
   constexpr size_t kMaxEntries = kNodeEntries ** kMaxLevels;
 
-  static absl::StatusOr<IdTreeTemplate> Create(IdTreeMetadata& meta);
+  using ReadF = absl::StatusOr<char*> (*)(size_t at, size_t len);
+  // Writes `buf`, may add padding to make sure the buffer is written to the specified allignment.
+  // Returns the start offset at which the blob was written.
+  using WriteF = absl::StatusOr<uint32_t> (*)(char* buf, size_t len, size_t align);
+  static absl::StatusOr<IdTreeTemplate> Create(IdTreeMetadata& meta, ReadF readf, WriteF writef);
 
   // Generate code optmized for the number of levels of the tree.
-  std::optional<uint32_t> Get(uint32_t id) const;
+  // Returns zero if the key was not found.
+  uint32_t Get(uint32_t id) const;
+
+  using Scanner = bool (*)(std::span<const uint32_t> id, std::span<const uint32_t> val);
+  using WriteScanner = bool (*)(std::span<const uint32_t> id, std::span<uint32_t> val);
+  // Scan the table in ascending order and call `scanner` with contiguous chunks of ids and values.
+  // If `scanner` returns false then stop the scan.
+  // `scanner` must ignore any id where corresponding value is zero.
+  void Scan(Scanner scanner) const;
+  void UnsafeScan(WriteScanner scanner) const;
+
+  struct PositionIndependentIdTree {
+    IdTreeMetadata meta; 
+    // This buffer contains the overflow page followed by all the chunks needed to hold the
+    // nodes of the tree.
+    std::vector<char*> buffer;
+    // When the IdTree contains more than 2 levels, each element in this vector
+    // is an offset from `buffer` where the current value must be added with the IdTree destination.
+    std::vector<uint32_t> rewrite_table;
+
+    // Write `meta` to `start_buf`.
+    // `offset` is the offset from the start of the file of `start_buf`
+    // (needed to rewrite some members in IdTreeMetadata).
+    absl::Status WriteMetadata(char* start_buf, uint32_t offset) const;
+    // Write `buffer` to `start_buf`.
+    // `offset` is the offset from the start of the file of `start_buf`
+    // Uses `rewrite_table` to add `offset` to the places that must be relocated.
+    absl::Status WriteData(char* start_buf, uint32_t offset) const;
+  };
+  // Creates a copy of this IdTree where all chunks are stored contiguously.
+  // Empties the overflow page into the tree if it is not empty.
+  // Skips the IDs which have been removed (aka their value is 0).
+  absl::StatusOr<PositionIndependentIdTree> Compact() const;
 
   // Returns the id corresponding to the added `val`.
-  // Tries hard NOT to allocate extra space to the IdTree but inevitably when
-  // all the nodes are full a new level will have to be created.
   //
   // TIP: we ALWAYS add ids monotonically increasing, this means that to optimize space
   //      utilization splits must be chosen wisely.
   //
   // PREREQUISITE: val > 0.
-  absl::StatusOr<uint32_t> Add(MmapHandle& mem, uint32_t val);
+  absl::StatusOr<uint32_t> Add(uint32_t val);
 
   // Returns NOT_FOUND if the id was not there.
-  // Otherwise simply overwrite the value corresponding to `id` with zero.
-  absl::Status Remove(uint32_t id);
+  // Otherwise overwrite the value corresponding to `id` with new_val.
+  absl::Status Update(uint32_t id, uint32_t new_val);
+  absl::Status Remove(uint32_t id) { return Update(id, 0); }
 
   // Ascii graphic representation of the tree.
   std::string DebugString() const;
  private:
+  // Higher layers must serialize calls to non-const methods to avoid race conditions.
   IdTreeMetadata& meta_;
+  const ReadF read_f_;
+  const WriteF write_f_;
 };
 
 // Only these combinations are allowed.
