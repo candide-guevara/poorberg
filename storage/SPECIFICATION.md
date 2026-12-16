@@ -7,7 +7,10 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 
 ## Build
 
-`make` builds into `/tmp/poorberg` (symlinked as `build/`), `make test` runs the unit tests (needs abseil, gtest/gmock and openssl via pkg-config).
+* `make test` builds and runs the unit tests, `make asan` does the same with address + undefined behavior sanitizers (clang).
+* Everything goes to `/tmp/poorberg/<flavor>` (symlinked as `build/`). Abseil and gtest are cloned at pinned tags and built
+  from source per flavor with the same compiler and flags as our code (abseil's ABI depends on them); only openssl comes
+  from the system. The first build of a flavor takes ~1 min, `make distclean` wipes everything.
 
 ## MmapHandle (`mmap_file.h`)
 
@@ -22,4 +25,3 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 * Trees are addressed by the stable `IdTreeMetadata.id` (uint16, > 0); unknown ids panic.
 * `AddTable`/`DelTable`/`InitIdTreeTable` return a fresh blob of the same size; callers write it and re-read the table.
   New ids are `max + 1`, so ids of deleted tables may be re-used.
-* Sanitizer builds need `-DNDEBUG_SANITIZER`, otherwise abseil headers mismatch the system's prebuilt abseil.
