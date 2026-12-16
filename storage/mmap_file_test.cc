@@ -87,9 +87,9 @@ TEST_F(MmapFileTest, CreatesNewFile) {
   EXPECT_THAT(Open(path_), IsOk());
 }
 
-TEST_F(MmapFileTest, HeaderIsPageAligned) {
+TEST_F(MmapFileTest, MappingIsHugePageAligned) {
   MmapHandle handle = OpenOrDie();
-  EXPECT_EQ(reinterpret_cast<uintptr_t>(handle.OffsetToAddr(0)) % 4096, 0u);
+  EXPECT_EQ(reinterpret_cast<uintptr_t>(handle.OffsetToAddr(0)) % K_MAPPING_ALIGN, 0u);
 }
 
 TEST_F(MmapFileTest, WriteThenReadBack) {

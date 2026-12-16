@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
 #include <cstring>
 #include <new>
 #include <vector>
@@ -105,6 +106,29 @@ class FdCloser {
  private:
   int fd_;
 };
+
+// Maps the whole `K_MAX_FILE_SIZE` region of `fd` at a multiple of `K_MAPPING_ALIGN`: reserves a larger
+// address range (no memory is allocated), maps the file over its aligned part and releases the rest.
+void* MapAligned(int fd) {
+  const size_t reserved_len = K_MAX_FILE_SIZE + K_MAPPING_ALIGN;
+  void* reserved = mmap(nullptr, reserved_len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  if (reserved == MAP_FAILED) return MAP_FAILED;
+  char* const start = static_cast<char*>(reserved);
+  char* const aligned = reinterpret_cast<char*>(AlignUp(reinterpret_cast<uintptr_t>(start), K_MAPPING_ALIGN));
+  void* addr = mmap(aligned, K_MAX_FILE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0);
+  if (addr == MAP_FAILED) {
+    const int error = errno;
+    munmap(reserved, reserved_len);
+    errno = error;
+    return MAP_FAILED;
+  }
+  char* const end = aligned + K_MAX_FILE_SIZE;
+  if (aligned > start) munmap(start, aligned - start);
+  if (start + reserved_len > end) munmap(end, start + reserved_len - end);
+  // Only a hint: fails with EINVAL on kernels without transparent huge pages.
+  madvise(addr, K_MAX_FILE_SIZE, MADV_HUGEPAGE);
+  return addr;
+}
 
 }  // namespace
 
@@ -322,7 +346,7 @@ absl::StatusOr<MmapHandle> Open(absl::string_view path) {
 
   // Map the whole virtual region upfront so growing the file never moves the mapping.
   // Pages past the end of the file are never touched since accesses are bounded by `write_head`.
-  void* addr = mmap(nullptr, K_MAX_FILE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd_mmap.get(), 0);
+  void* addr = MapAligned(fd_mmap.get());
   if (addr == MAP_FAILED) return ErrnoStatus("cannot mmap", fs_path);
   std::unique_ptr<MmapFileHeader, MmapHandle::Unmapper> header(static_cast<MmapFileHeader*>(addr));
 
