@@ -23,6 +23,10 @@ namespace poorberg::storage {
 // All the methods (but `Create` and `Close`) must be called while holding a scope:
 // `ReadScope` for const methods, `WriteScope` for the others.
 // The object is movable as long as no scope is alive.
+//
+// IdTrees are accessed through the `IdTreeReader` returned by `GetByName`, which must only be used with the
+// object that returned it. Readers are invalidated by moving this object and by
+// `UnsafeRawStorage::CreateIdTrees` / `DeleteIdTrees` (they rewrite the table holding the trees metadata).
 class RawStorage {
  public:
   RawStorage(RawStorage&& other) noexcept;
@@ -43,25 +47,24 @@ class RawStorage {
   MmapHandle::Scope WriteScope(bool end_scope_flush) { return handle_.WriteScope(end_scope_flush); }
 
   // Returns NOT_FOUND if there is no IdTree named `name`.
-  absl::StatusOr<uint32_t> GetByName(absl::string_view name) const;
+  absl::StatusOr<IdTreeReader> GetByName(absl::string_view name) const;
 
   // Up to the higher layers to understand the size of the blob starting at the returned address.
-  // Returns NOT_FOUND if the tree or the id do not exist (or the id was removed).
-  absl::StatusOr<char*> ReadBlob(uint32_t tree_id, uint32_t id) const;
+  // Returns NOT_FOUND if the id does not exist (or was removed).
+  absl::StatusOr<char*> ReadBlob(const IdTreeReader& tree, uint32_t id) const;
 
   // Removed ids are passed with a nullptr blob.
   using Scanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<char* const> blob)>;
   // Scan the idtree in ascending order and call `scanner` with chunks.
   // If `scanner` returns false then stop the scan.
-  // Panics if the tree does not exist.
-  void Scan(uint32_t tree_id, Scanner scanner) const;
+  void Scan(const IdTreeReader& tree, Scanner scanner) const;
 
   // Writes `buf` in `handle_` (no alignment, see `MmapHandle::SafeWrite`).
   // Adds the offset where `buf` got written to `tree`.
   // Returns the blob id stored in the IdTree.
-  // Returns INVALID_ARGUMENT if `len` is zero, NOT_FOUND if the tree does not exist.
+  // Returns INVALID_ARGUMENT if `len` is zero.
   // If an error is returned the space written for `buf` is cleared.
-  absl::StatusOr<uint32_t> WriteBlob(uint32_t tree_id, const char* buf, size_t len);
+  absl::StatusOr<uint32_t> WriteBlob(const IdTreeReader& tree, const char* buf, size_t len);
 
  protected:
   // Copies the trees and their blobs to a new file.
@@ -82,10 +85,9 @@ class RawStorage {
 
   explicit RawStorage(MmapHandle handle);
 
-  // Both return NOT_FOUND if the tree does not exist.
-  // Panics if its overflow page was not allocated (an invariant enforced by `CreateIdTrees`).
+  // Panics if the tree does not exist or if its overflow page was not allocated
+  // (an invariant enforced by `CreateIdTrees`).
   absl::StatusOr<IdTreeReader> Reader(uint32_t tree_id) const;
-  absl::StatusOr<IdTree> Tree(uint32_t tree_id) const;
   // Reads the `MemoryIdTreeTable` blob, returns nullopt if the file has none yet.
   static absl::StatusOr<std::optional<IdTreeTable>> ReadTreeTable(const MmapHandle& handle);
 
@@ -115,10 +117,7 @@ class UnsafeRawStorage : public RawStorage {
   absl::Status CreateIdTrees(const std::vector<std::string>& names, bool new_file);
   // Only removes the trees from the table: their nodes are left for `Compaction`.
   // Returns NOT_FOUND if any of the trees does not exist, the table is unchanged in that case.
-  absl::Status DeleteIdTrees(const std::vector<uint32_t>& ids);
-
-  // Returns NOT_FOUND if the tree does not exist.
-  absl::StatusOr<IdTree> GetIdTree(uint32_t tree_id) const;
+  absl::Status DeleteIdTrees(const std::vector<std::string>& names);
 
  private:
   // Replaces the `MemoryIdTreeTable` blob in place and reads it back.

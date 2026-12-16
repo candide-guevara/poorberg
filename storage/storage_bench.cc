@@ -118,9 +118,9 @@ struct Dataset {
     {
       const MmapHandle::Scope scope = storage->WriteScope(false);
       CHECK_OK(UnsafeRawStorage::From(*storage).CreateIdTrees({kTreeName}, true));
-      const uint32_t tree_id = *storage->GetByName(kTreeName);
+      const IdTreeReader tree = *storage->GetByName(kTreeName);
       for (size_t id = 1; id <= entries; ++id) {
-        absl::StatusOr<uint32_t> written = storage->WriteBlob(tree_id, Blob(id), kPrefixLen + lens[id]);
+        absl::StatusOr<uint32_t> written = storage->WriteBlob(tree, Blob(id), kPrefixLen + lens[id]);
         CHECK_OK(written.status());
         CHECK_EQ(*written, id);
       }
@@ -161,15 +161,15 @@ class Poorberg {
   static constexpr char kName[] = "poorberg";
 
   explicit Poorberg(const Dataset& data)
-      : storage_(OpenOrDie(data.poorberg_path)), tree_id_(TreeId(storage_)) {}
+      : storage_(OpenOrDie(data.poorberg_path)), tree_(TreeOf(storage_)) {}
 
   MmapHandle::Scope Lock() { return storage_.ReadScope(); }
 
-  uint64_t Read(uint32_t id) const { return SumPrefixed(*storage_.ReadBlob(tree_id_, id)); }
+  uint64_t Read(uint32_t id) const { return SumPrefixed(*storage_.ReadBlob(tree_, id)); }
 
   uint64_t Scan() const {
     uint64_t sum = 0;
-    storage_.Scan(tree_id_, [&](std::span<const uint32_t> ids, std::span<char* const> blobs) {
+    storage_.Scan(tree_, [&](std::span<const uint32_t> ids, std::span<char* const> blobs) {
       for (size_t i = 0; i < ids.size(); ++i) {
         if (blobs[i] != nullptr) sum += SumPrefixed(blobs[i]);
       }
@@ -185,13 +185,14 @@ class Poorberg {
     return std::move(*storage);
   }
 
-  static uint32_t TreeId(RawStorage& storage) {
+  static IdTreeReader TreeOf(RawStorage& storage) {
     const MmapHandle::Scope scope = storage.ReadScope();
     return *storage.GetByName(kTreeName);
   }
 
   RawStorage storage_;
-  const uint32_t tree_id_;
+  // Only valid while `storage_` is not moved: this object is never moved.
+  const IdTreeReader tree_;
 };
 
 class Sqlite {

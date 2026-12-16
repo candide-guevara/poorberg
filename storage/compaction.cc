@@ -86,9 +86,9 @@ absl::Status Compaction::CopyTree(uint32_t tree_id, RawStorage& dest) {
 }
 
 absl::Status Compaction::MoveBlobs(uint32_t tree_id, RawStorage& dest, MovedBlobs& moved) {
-  ABSL_ASSIGN_OR_RETURN(const IdTree copy, dest.Tree(tree_id));
+  ABSL_ASSIGN_OR_RETURN(IdTreeReader copy, dest.Reader(tree_id));
   absl::Status status;
-  copy.UnsafeScan([&](std::span<const uint32_t>, std::span<uint32_t> vals) {
+  IdTree::From(copy).UnsafeScan([&](std::span<const uint32_t>, std::span<uint32_t> vals) {
     for (uint32_t& val : vals) {
       if (val == 0) continue;
       absl::StatusOr<uint32_t> moved_to = MoveBlob(tree_id, val, dest, moved);

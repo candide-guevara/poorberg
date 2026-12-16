@@ -56,6 +56,9 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 
 * A `MmapHandle` plus its `IdTreeTable`. The `MemoryIdTreeTable` is always the first blob (right after `MmapFileHeader`);
   a new file has none until `UnsafeRawStorage::CreateIdTrees(names, true)` writes one with 2x the needed space.
+* Trees are accessed through the `IdTreeReader` returned by `GetByName` (`ReadBlob`/`Scan`/`WriteBlob` take one,
+  `IdTree::From` gives the modifying operations). Readers are invalidated by moving the `RawStorage` and by
+  `CreateIdTrees`/`DeleteIdTrees` (which takes names).
 * Callers hold `ReadScope`/`WriteScope` around calls. `UnsafeRawStorage::From` views any `RawStorage` as unsafe
   (a static cast, so `UnsafeRawStorage` must not add data members).
 * Table changes (`CreateIdTrees`, `DeleteIdTrees`) are chained in memory and rewritten in place with `UnsafeWrite`,

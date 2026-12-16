@@ -49,7 +49,7 @@ class StringLen final : public BlobLen {
   size_t calls_ = 0;
 };
 
-std::string BlobOf(uint32_t tree_id, uint32_t i) { return absl::StrCat("blob ", i, " of tree ", tree_id); }
+std::string BlobOf(absl::string_view tree, uint32_t i) { return absl::StrCat("blob ", i, " of tree ", tree); }
 
 class CompactionTest : public ::testing::Test {
  protected:
@@ -79,10 +79,10 @@ class CompactionTest : public ::testing::Test {
     MmapHandle::Scope scope = storage.WriteScope(false);
     CHECK_OK(UnsafeRawStorage::From(storage).CreateIdTrees(names, true));
     for (const std::string& name : names) {
-      const uint32_t tree_id = *storage.GetByName(name);
+      const IdTreeReader tree = *storage.GetByName(name);
       for (uint32_t i = 1; i <= count; ++i) {
-        const std::string blob = BlobOf(tree_id, i);
-        CHECK_OK(storage.WriteBlob(tree_id, blob.data(), blob.size() + 1));
+        const std::string blob = BlobOf(name, i);
+        CHECK_OK(storage.WriteBlob(tree, blob.data(), blob.size() + 1));
       }
     }
   }
@@ -91,12 +91,12 @@ class CompactionTest : public ::testing::Test {
   std::vector<uint32_t> RemoveSome(const std::string& name, uint32_t count) {
     RawStorage storage = OpenOrDie();
     MmapHandle::Scope scope = storage.WriteScope(false);
-    absl::StatusOr<IdTree> tree = UnsafeRawStorage::From(storage).GetIdTree(*storage.GetByName(name));
+    absl::StatusOr<IdTreeReader> tree = storage.GetByName(name);
     CHECK_OK(tree.status());
     std::vector<uint32_t> kept;
     for (uint32_t id = 1; id <= count; ++id) {
       if (id % kRemoveEvery == 0) {
-        CHECK_OK(tree->Remove(id));
+        CHECK_OK(IdTree::From(*tree).Remove(id));
       } else {
         kept.push_back(id);
       }
@@ -104,13 +104,15 @@ class CompactionTest : public ::testing::Test {
     return kept;
   }
 
-  // Returns the ids scanned in `tree_id` and checks their blobs.
-  static std::vector<uint32_t> ScanAndCheck(const RawStorage& storage, uint32_t tree_id) {
+  // Returns the ids scanned in the tree `name` and checks their blobs.
+  static std::vector<uint32_t> ScanAndCheck(const RawStorage& storage, const std::string& name) {
     std::vector<uint32_t> scanned;
-    storage.Scan(tree_id, [&](std::span<const uint32_t> ids, std::span<char* const> blobs) {
+    absl::StatusOr<IdTreeReader> tree = storage.GetByName(name);
+    CHECK_OK(tree.status());
+    storage.Scan(*tree, [&](std::span<const uint32_t> ids, std::span<char* const> blobs) {
       for (size_t i = 0; i < ids.size(); ++i) {
         if (blobs[i] == nullptr) continue;
-        EXPECT_EQ(std::string(blobs[i]), BlobOf(tree_id, ids[i]));
+        EXPECT_EQ(std::string(blobs[i]), BlobOf(name, ids[i]));
         scanned.push_back(ids[i]);
       }
       return true;
@@ -127,16 +129,10 @@ TEST_F(CompactionTest, KeepsTreesAndLiveBlobs) {
   const uint32_t count = 2 * kRemoveEvery;
   Populate({kPrices, kTrades, kQuotes}, count);
   const std::vector<uint32_t> kept = RemoveSome(kPrices, count);
-  uint32_t prices = 0;
-  uint32_t trades = 0;
-  uint32_t quotes = 0;
   {
     RawStorage storage = OpenOrDie();
     MmapHandle::Scope scope = storage.WriteScope(false);
-    prices = *storage.GetByName(kPrices);
-    trades = *storage.GetByName(kTrades);
-    quotes = *storage.GetByName(kQuotes);
-    ASSERT_THAT(UnsafeRawStorage::From(storage).DeleteIdTrees({trades}), IsOk());
+    ASSERT_THAT(UnsafeRawStorage::From(storage).DeleteIdTrees({kTrades}), IsOk());
   }
 
   ASSERT_THAT(CompactionOrDie().Run(), IsOk());
@@ -146,15 +142,14 @@ TEST_F(CompactionTest, KeepsTreesAndLiveBlobs) {
 
   RawStorage storage = OpenOrDie();
   MmapHandle::Scope scope = storage.WriteScope(false);
-  EXPECT_THAT(storage.GetByName(kPrices), IsOkAndHolds(prices));
-  EXPECT_THAT(storage.GetByName(kQuotes), IsOkAndHolds(quotes));
   EXPECT_THAT(storage.GetByName(kTrades), StatusIs(absl::StatusCode::kNotFound));
-  EXPECT_THAT(ScanAndCheck(storage, prices), ElementsAreArray(kept));
-  EXPECT_EQ(ScanAndCheck(storage, quotes).size(), count);
+  EXPECT_THAT(ScanAndCheck(storage, kPrices), ElementsAreArray(kept));
+  EXPECT_EQ(ScanAndCheck(storage, kQuotes).size(), count);
+  const IdTreeReader prices = *storage.GetByName(kPrices);
   EXPECT_THAT(storage.ReadBlob(prices, kRemoveEvery), StatusIs(absl::StatusCode::kNotFound));
 
   // Blob ids are never re-used.
-  const std::string blob = BlobOf(prices, count + 1);
+  const std::string blob = BlobOf(kPrices, count + 1);
   EXPECT_THAT(storage.WriteBlob(prices, blob.data(), blob.size() + 1), IsOkAndHolds(count + 1));
 }
 
@@ -167,9 +162,9 @@ TEST_F(CompactionTest, CompactsGrownTrees) {
   ASSERT_THAT(CompactionOrDie().Run(), IsOk());
   RawStorage storage = OpenOrDie();
   MmapHandle::Scope scope = storage.WriteScope(false);
-  const uint32_t prices = *storage.GetByName(kPrices);
-  EXPECT_THAT(ScanAndCheck(storage, prices), ElementsAreArray(kept));
-  const std::string blob = BlobOf(prices, count + 1);
+  EXPECT_THAT(ScanAndCheck(storage, kPrices), ElementsAreArray(kept));
+  const IdTreeReader prices = *storage.GetByName(kPrices);
+  const std::string blob = BlobOf(kPrices, count + 1);
   EXPECT_THAT(storage.WriteBlob(prices, blob.data(), blob.size() + 1), IsOkAndHolds(count + 1));
 }
 
@@ -186,9 +181,9 @@ TEST_F(CompactionTest, CompactsEmptyTrees) {
   ASSERT_THAT(CompactionOrDie().Run(), IsOk());
   RawStorage storage = OpenOrDie();
   MmapHandle::Scope scope = storage.WriteScope(false);
-  const uint32_t trades = *storage.GetByName(kTrades);
-  EXPECT_THAT(ScanAndCheck(storage, trades), IsEmpty());
-  const std::string blob = BlobOf(trades, 1);
+  EXPECT_THAT(ScanAndCheck(storage, kTrades), IsEmpty());
+  const IdTreeReader trades = *storage.GetByName(kTrades);
+  const std::string blob = BlobOf(kTrades, 1);
   EXPECT_THAT(storage.WriteBlob(trades, blob.data(), blob.size() + 1), IsOkAndHolds(1));
 }
 
@@ -211,7 +206,7 @@ TEST_F(CompactionTest, ErrorsLeaveTheFileUntouched) {
   MmapHandle::Scope scope = storage.ReadScope();
   std::vector<uint32_t> all(count);
   for (uint32_t id = 1; id <= count; ++id) all[id - 1] = id;
-  EXPECT_THAT(ScanAndCheck(storage, *storage.GetByName(kPrices)), ElementsAreArray(all));
+  EXPECT_THAT(ScanAndCheck(storage, kPrices), ElementsAreArray(all));
 }
 
 TEST_F(CompactionTest, CanRunAgainAfterAnError) {
@@ -230,7 +225,7 @@ TEST_F(CompactionTest, RemovesStaleCopy) {
   ASSERT_THAT(CompactionOrDie().Run(), IsOk());
   RawStorage storage = OpenOrDie();
   MmapHandle::Scope scope = storage.ReadScope();
-  EXPECT_EQ(ScanAndCheck(storage, *storage.GetByName(kPrices)).size(), kRemoveEvery);
+  EXPECT_EQ(ScanAndCheck(storage, kPrices).size(), kRemoveEvery);
 }
 
 TEST_F(CompactionTest, LocksTheFile) {

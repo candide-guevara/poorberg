@@ -1,6 +1,7 @@
 #include "storage.h"
 
 #include <algorithm>
+#include <string>
 #include <utility>
 
 #include "absl/log/check.h"
@@ -15,14 +16,6 @@ namespace {
 constexpr size_t kTableGrowth = 2;
 
 size_t AlignUp(size_t value, size_t align) { return (value + align - 1) / align * align; }
-
-bool HasTree(const IdTreeTable& table, uint32_t tree_id) {
-  return std::ranges::any_of(table.TableNames(), [tree_id](const auto& entry) { return entry.second == tree_id; });
-}
-
-absl::Status TreeNotFound(uint32_t tree_id) {
-  return absl::NotFoundError(absl::StrCat("idtree ", tree_id, " not found"));
-}
 
 }  // namespace
 
@@ -69,38 +62,29 @@ absl::StatusOr<std::optional<IdTreeTable>> RawStorage::ReadTreeTable(const MmapH
 }
 
 absl::StatusOr<IdTreeReader> RawStorage::Reader(uint32_t tree_id) const {
-  if (!tree_table_.has_value() || !HasTree(*tree_table_, tree_id)) return TreeNotFound(tree_id);
   IdTreeMetadata& meta = tree_table_->WritableMetadata(tree_id);
   // `CreateIdTrees` guarantees it, so `IdTreeReader::Create` never writes here.
   CHECK_NE(meta.ovrflw_ptr, 0u) << "idtree " << tree_id << " has no overflow page";
   return IdTreeReader::Create(meta, tree_storage_);
 }
 
-absl::StatusOr<IdTree> RawStorage::Tree(uint32_t tree_id) const {
-  ABSL_ASSIGN_OR_RETURN(IdTreeReader reader, Reader(tree_id));
-  return IdTree::From(reader);
-}
-
-absl::StatusOr<uint32_t> RawStorage::GetByName(absl::string_view name) const {
+absl::StatusOr<IdTreeReader> RawStorage::GetByName(absl::string_view name) const {
   if (tree_table_.has_value()) {
     const auto it = tree_table_->TableNames().find(name);
-    if (it != tree_table_->TableNames().end()) return it->second;
+    if (it != tree_table_->TableNames().end()) return Reader(it->second);
   }
   return absl::NotFoundError(absl::StrCat("no idtree named '", name, "'"));
 }
 
-absl::StatusOr<char*> RawStorage::ReadBlob(uint32_t tree_id, uint32_t id) const {
-  ABSL_ASSIGN_OR_RETURN(const IdTreeReader tree, Reader(tree_id));
+absl::StatusOr<char*> RawStorage::ReadBlob(const IdTreeReader& tree, uint32_t id) const {
   const uint32_t offset = tree.Get(id);
-  if (offset == 0) return absl::NotFoundError(absl::StrCat("id ", id, " not found in idtree ", tree_id));
+  if (offset == 0) return absl::NotFoundError(absl::StrCat("id ", id, " not found"));
   return handle_.Read(offset, 0);
 }
 
-void RawStorage::Scan(uint32_t tree_id, Scanner scanner) const {
-  const absl::StatusOr<IdTreeReader> tree = Reader(tree_id);
-  CHECK_OK(tree.status());
+void RawStorage::Scan(const IdTreeReader& tree, Scanner scanner) const {
   std::vector<char*> blobs;
-  tree->Scan([&](std::span<const uint32_t> ids, std::span<const uint32_t> vals) {
+  tree.Scan([&](std::span<const uint32_t> ids, std::span<const uint32_t> vals) {
     blobs.resize(vals.size());
     std::ranges::transform(vals, blobs.begin(),
                            [this](uint32_t val) { return val == 0 ? nullptr : handle_.OffsetToAddr(val); });
@@ -108,11 +92,11 @@ void RawStorage::Scan(uint32_t tree_id, Scanner scanner) const {
   });
 }
 
-absl::StatusOr<uint32_t> RawStorage::WriteBlob(uint32_t tree_id, const char* buf, size_t len) {
+absl::StatusOr<uint32_t> RawStorage::WriteBlob(const IdTreeReader& tree, const char* buf, size_t len) {
   if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
-  ABSL_ASSIGN_OR_RETURN(IdTree tree, Tree(tree_id));
   ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
-  absl::StatusOr<uint32_t> id = tree.Add(offset);
+  IdTreeReader writable = tree;
+  absl::StatusOr<uint32_t> id = IdTree::From(writable).Add(offset);
   if (!id.ok()) {
     const absl::Status cleared = handle_.UnsafeClear(offset, len);
     LOG_IF(ERROR, !cleared.ok()) << "cannot clear the blob of a failed write: " << cleared;
@@ -158,21 +142,18 @@ absl::Status UnsafeRawStorage::CreateIdTrees(const std::vector<std::string>& nam
   return WriteTreeTable(blob);
 }
 
-absl::Status UnsafeRawStorage::DeleteIdTrees(const std::vector<uint32_t>& ids) {
-  if (ids.empty()) return absl::OkStatus();
-  if (!tree_table_.has_value()) return TreeNotFound(ids.front());
+absl::Status UnsafeRawStorage::DeleteIdTrees(const std::vector<std::string>& names) {
+  if (names.empty()) return absl::OkStatus();
+  if (!tree_table_.has_value()) return absl::NotFoundError("the file has no idtree table");
   IdTreeTable current = *tree_table_;
   std::vector<char> blob;
-  for (uint32_t id : ids) {
-    if (!HasTree(current, id)) return TreeNotFound(id);
-    ABSL_ASSIGN_OR_RETURN(std::vector<char> next, current.DelTable(current.TableName(id)));
+  for (const std::string& name : names) {
+    ABSL_ASSIGN_OR_RETURN(std::vector<char> next, current.DelTable(name));
     blob = std::move(next);
     ABSL_ASSIGN_OR_RETURN(current, ReadIdTreeTableFrom(blob.data()));
   }
   return WriteTreeTable(blob);
 }
-
-absl::StatusOr<IdTree> UnsafeRawStorage::GetIdTree(uint32_t tree_id) const { return Tree(tree_id); }
 
 absl::Status UnsafeRawStorage::WriteTreeTable(const std::vector<char>& blob) {
   ABSL_RETURN_IF_ERROR(handle_.UnsafeWrite(blob.data(), kTreeTableOffset, blob.size()).status());
