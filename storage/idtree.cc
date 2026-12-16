@@ -95,9 +95,27 @@ class Ops {
     return val != nullptr ? val : Find(OverflowView(), kOvf, id);
   }
 
+  // Removes the entry whose value is at `val` if it is in the overflow page.
+  // Returns false if `val` is not in the overflow page.
+  bool RemoveFromOverflow(uint32_t* val) {
+    const BlockView ovf = OverflowView();
+    if (val < ovf.vals || val >= ovf.vals + kOvf) return false;
+    const size_t pos = val - ovf.vals;
+    const size_t count = PackedCount(ovf.ids, kOvf);
+    std::memmove(ovf.ids + pos, ovf.ids + pos + 1, (count - pos - 1) * sizeof(uint32_t));
+    std::memmove(ovf.vals + pos, ovf.vals + pos + 1, (count - pos - 1) * sizeof(uint32_t));
+    ovf.ids[count - 1] = 0;
+    ovf.vals[count - 1] = 0;
+    return true;
+  }
+
   absl::StatusOr<uint32_t> Add(uint32_t val) {
     if (val == 0) return absl::InvalidArgumentError("idtree values must be strictly positive");
     const uint32_t id = m_.next_id;
+    // Removals from the overflow page free slots, so ids can outgrow `kMaxEntries`.
+    if (id == std::numeric_limits<uint32_t>::max()) {
+      return absl::ResourceExhaustedError(absl::StrCat("idtree ", m_.id, " has no more ids"));
+    }
     const BlockView ovf = OverflowView();
     const size_t ovf_count = PackedCount(ovf.ids, kOvf);
     const size_t tree_count = TreeCount();
@@ -511,11 +529,24 @@ absl::StatusOr<uint32_t> IdTreeTemplate<N, OVF>::Add(uint32_t val) {
 
 template <size_t N, size_t OVF>
 absl::Status IdTreeTemplate<N, OVF>::Update(uint32_t id, uint32_t new_val) {
-  uint32_t* val = Ops<N, OVF>(meta_, *storage_).Locate(id);
+  if (new_val == 0) return absl::InvalidArgumentError("idtree values must be strictly positive");
+  Ops<N, OVF> ops(meta_, *storage_);
+  uint32_t* val = ops.Locate(id);
   if (val == nullptr || *val == 0) {
     return absl::NotFoundError(absl::StrCat("id ", id, " not found in idtree ", meta_.id));
   }
   *val = new_val;
+  return absl::OkStatus();
+}
+
+template <size_t N, size_t OVF>
+absl::Status IdTreeTemplate<N, OVF>::Remove(uint32_t id) {
+  Ops<N, OVF> ops(meta_, *storage_);
+  uint32_t* val = ops.Locate(id);
+  if (val == nullptr || *val == 0) {
+    return absl::NotFoundError(absl::StrCat("id ", id, " not found in idtree ", meta_.id));
+  }
+  if (!ops.RemoveFromOverflow(val)) *val = 0;
   return absl::OkStatus();
 }
 

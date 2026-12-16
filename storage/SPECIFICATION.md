@@ -33,7 +33,10 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 * Blocks have n level1 keys and n+1 leaf nodes (n*(n+1) entries). `levels` is 0 (overflow page only), 2, 3 or 4.
   3 levels: top block values point to lazily allocated chunks. 4 levels: chunks are reused as 2-level subtrees and the
   old 3-level top block becomes garbage (left for compaction).
-* Entries are packed in ascending id order; removed ids keep their slot with value 0 (`Update` on them is NOT_FOUND).
+* Entries are packed in ascending id order. Only `Remove` deletes ids (`Update` rejects a zero value); removed ids
+  keep their slot with value 0 (`Update` on them is NOT_FOUND), except in the overflow page where the following entries
+  are shifted so the slot is re-used. Ids can therefore outgrow `kMaxEntries` (a slot count); `Add` fails with
+  RESOURCE_EXHAUSTED once `next_id` reaches `UINT32_MAX`.
 * `Add` builds new blocks off-line and only switches `IdTreeMetadata` once all writes succeeded: on error the tree is unchanged.
 * `Compact` drops removed ids and lays the tree out contiguously (overflow page, top block, chunks/subtrees) in the
   smallest layout that fits, keeping `next_id`. The buffer must be written at a multiple of `kBlockAlign`;

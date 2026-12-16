@@ -72,7 +72,8 @@ class IdTreeStorage {
 // Note3: Pointers to the second subtrees use uint32_t since they represent an offset from the start of `MmapHandle`.
 //
 // Invariant: entries are packed in ascending id order, every node is full except the last one.
-// Removed ids keep their slot with a zero value.
+// Removed ids keep their slot with a zero value, except in the overflow page where the entry is
+// removed completely (the following entries are shifted) so its slot can be re-used.
 //
 // What do all this complexity buys us?
 // * Memory and file layout are equal.
@@ -91,6 +92,7 @@ class IdTreeTemplate {
   static constexpr size_t kBlockEntries = kNodeEntries * (kNodeEntries + 1);
   static constexpr size_t kBlockLen = sizeof(uint32_t) * (kNodeEntries + 2 * kBlockEntries);
   static constexpr size_t kMaxLevels = 4;
+  // Maximum number of slots, removed ids included (except those removed from the overflow page).
   static constexpr size_t kMaxEntries = kBlockEntries * kBlockEntries + kOverflowEntries;
   // Allignment of blocks and overflow pages (cache line).
   static constexpr size_t kBlockAlign = 64;
@@ -152,14 +154,18 @@ class IdTreeTemplate {
   //      utilization splits must be chosen wisely.
   //
   // PREREQUISITE: val > 0 (INVALID_ARGUMENT otherwise).
-  // Returns RESOURCE_EXHAUSTED if the tree holds `kMaxEntries`.
+  // Returns RESOURCE_EXHAUSTED if the tree holds `kMaxEntries` or if there are no more ids.
   // If an error is returned the tree is unchanged.
   absl::StatusOr<uint32_t> Add(uint32_t val);
 
   // Returns NOT_FOUND if the id was not there (or was removed).
   // Otherwise overwrite the value corresponding to `id` with new_val.
+  // PREREQUISITE: new_val > 0 (INVALID_ARGUMENT otherwise), use `Remove` instead.
   absl::Status Update(uint32_t id, uint32_t new_val);
-  absl::Status Remove(uint32_t id) { return Update(id, 0); }
+  // Returns NOT_FOUND if the id was not there (or was removed).
+  // If the id is in the overflow page the entries after it are shifted,
+  // which invalidates pointers to them (eg. spans from a `Scan`).
+  absl::Status Remove(uint32_t id);
 
   // Ascii graphic representation of the tree.
   std::string DebugString() const;
