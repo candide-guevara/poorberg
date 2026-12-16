@@ -14,8 +14,28 @@ namespace poorberg::storage {
 namespace {
 
 // Ids are strictly positive so a zero marks the end of the packed (sorted) prefix of a node.
-// Treats zero as +infinity so `std::upper_bound` works on a whole node.
-bool LessThanKey(uint32_t id, uint32_t key) { return key == 0 || id < key; }
+// `id < key` where a zero key (empty slot) is +infinity. Branchless: zero wraps around to the largest value.
+bool LessThanKey(uint32_t id, uint32_t key) { return key - 1u >= id; }
+
+// The `std::upper_bound` index of `id` in `LEN` packed ascending keys (aka the number of keys <= `id`).
+// A branchless count that the compiler can vectorize: much faster than a binary search on a node.
+template <size_t LEN>
+size_t UpperBoundInNode(const uint32_t* keys, uint32_t id) {
+  size_t count = 0;
+  for (size_t i = 0; i < LEN; ++i) count += !LessThanKey(id, keys[i]);
+  return count;
+}
+
+// Same as `std::upper_bound` with `LessThanKey` on `len > 0` keys, the comparisons become conditional moves.
+size_t UpperBound(const uint32_t* keys, size_t len, uint32_t id) {
+  const uint32_t* base = keys;
+  while (len > 1) {
+    const size_t half = len / 2;
+    base = LessThanKey(id, base[half]) ? base : base + half;
+    len -= half;
+  }
+  return base - keys + !LessThanKey(id, *base);
+}
 bool IsSet(uint32_t word) { return word != 0; }
 
 size_t PackedCount(const uint32_t* words, size_t len) {
@@ -251,9 +271,9 @@ class Ops {
 
   // Returns the slot of the largest id <= `id`, or -1.
   static ptrdiff_t FloorSlot(const BlockView& b, uint32_t id) {
-    const size_t node = std::upper_bound(b.keys, b.keys + N, id, LessThanKey) - b.keys;
+    const size_t node = UpperBoundInNode<N>(b.keys, id);
     const uint32_t* leaf = b.ids + node * N;
-    const size_t k = std::upper_bound(leaf, leaf + N, id, LessThanKey) - leaf;
+    const size_t k = UpperBoundInNode<N>(leaf, id);
     return k == 0 ? -1 : static_cast<ptrdiff_t>(node * N + k - 1);
   }
 
@@ -264,9 +284,9 @@ class Ops {
 
   // Searches a flat sorted array of `len` ids (zero terminated).
   static uint32_t* Find(const BlockView& b, size_t len, uint32_t id) {
-    const uint32_t* it = std::upper_bound(b.ids, b.ids + len, id, LessThanKey);
-    if (it == b.ids || *(it - 1) != id) return nullptr;
-    return &b.vals[it - 1 - b.ids];
+    const size_t k = UpperBound(b.ids, len, id);
+    if (k == 0 || b.ids[k - 1] != id) return nullptr;
+    return &b.vals[k - 1];
   }
 
   uint32_t* LocateIn2(uint32_t id) const { return FindInBlock(Block(m_.node_ptr), id); }
@@ -279,7 +299,7 @@ class Ops {
 
   uint32_t* LocateIn3(uint32_t id) const {
     const BlockView top = Block(m_.node_ptr);
-    const size_t j = std::upper_bound(top.keys, top.keys + N, id, LessThanKey) - top.keys;
+    const size_t j = UpperBoundInNode<N>(top.keys, id);
     if (top.vals[j] == 0) return nullptr;
     return FindInBlock(ChunkView(top, j), id);
   }
