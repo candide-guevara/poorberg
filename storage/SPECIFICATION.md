@@ -42,3 +42,13 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
   smallest layout that fits, keeping `next_id`. The buffer must be written at a multiple of `kBlockAlign`;
   `WriteData` relocates the chunk/subtree pointers listed in `rewrite_table`, `WriteMetadata` relocates
   `ovrflw_ptr`/`node_ptr` and keeps the destination `id`.
+
+## RawStorage (`storage.h`)
+
+* A `MmapHandle` plus its `IdTreeTable`. The `MemoryIdTreeTable` is always the first blob (right after `MmapFileHeader`);
+  a new file has none until `UnsafeRawStorage::CreateIdTrees(names, true)` writes one with 2x the needed space.
+* Callers hold `ReadScope`/`WriteScope` around calls. `UnsafeRawStorage::From` views any `RawStorage` as unsafe
+  (a static cast, so `UnsafeRawStorage` must not add data members).
+* Table changes (`CreateIdTrees`, `DeleteIdTrees`) are chained in memory and rewritten in place with `UnsafeWrite`,
+  so they are all-or-nothing. Deleted trees' nodes are left for compaction.
+* Blobs are written unaligned; a failed `WriteBlob` clears the written space. `Scan` passes nullptr for removed ids.
