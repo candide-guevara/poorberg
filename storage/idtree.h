@@ -50,7 +50,8 @@ class IdTreeStorage {
 // Eytzinger indexing.
 //
 // If the 2 level tree is full then use the overflow page to add new elements.
-// An id lookup will first try the 2 level tree, if nothing is found then try the overflow page.
+// The overflow page holds the newest ids: a lookup compares the id with the first overflow id to search
+// either the tree or the overflow page.
 //
 // If both the 2 level tree and the overflow are full then we will empty the the overflow page and create an extra level.
 // The 3 level will be allocated in (1+kNodeEntries) chunks of memory, each chunk has this layout
@@ -63,7 +64,8 @@ class IdTreeStorage {
 // the j-th value points to the chunk under the j-th level2 node.
 //
 // If the 3 level tree is full then use the overflow page to add new elements.
-// An id lookup will first try the 2 level tree, if nothing is found then try the overflow page.
+// The overflow page holds the newest ids: a lookup compares the id with the first overflow id to search
+// either the tree or the overflow page.
 //
 // If both the 3 level tree and the overflow are full then we will empty the the overflow page and create an extra level.
 // This will effectively split the tree in 2 2-level subtrees.

@@ -106,15 +106,17 @@ class Ops {
 
   uint32_t* Locate(uint32_t id) const {
     if (id == 0 || id >= m_.next_id) return nullptr;
-    uint32_t* val = nullptr;
+    // The overflow page holds the newest ids (it is only used once the tree is full), so a single
+    // comparison tells where `id` can be.
+    const BlockView ovf = OverflowView();
+    if (ovf.ids[0] != 0 && id >= ovf.ids[0]) return Find(ovf, kOvf, id);
     switch (m_.levels) {
-      case 0: break;
-      case 2: val = LocateIn2(id); break;
-      case 3: val = LocateIn3(id); break;
-      case 4: val = LocateIn4(id); break;
+      case 0: return nullptr;
+      case 2: return LocateIn2(id);
+      case 3: return LocateIn3(id);
+      case 4: return LocateIn4(id);
       default: LOG(FATAL) << "invalid idtree levels " << int{m_.levels};
     }
-    return val != nullptr ? val : Find(OverflowView(), kOvf, id);
   }
 
   // Removes the entry whose value is at `val` if it is in the overflow page.
