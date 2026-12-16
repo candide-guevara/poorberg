@@ -13,8 +13,6 @@
 namespace poorberg::storage {
 namespace {
 
-constexpr size_t kCacheLine = 64;
-
 // Ids are strictly positive so a zero marks the end of the packed (sorted) prefix of a node.
 // Treats zero as +infinity so `std::upper_bound` works on a whole node.
 bool LessThanKey(uint32_t id, uint32_t key) { return key == 0 || id < key; }
@@ -30,6 +28,40 @@ struct BlockView {
   uint32_t* keys;
   uint32_t* ids;
   uint32_t* vals;
+};
+
+size_t AlignUp(size_t value, size_t align) { return (value + align - 1) / align * align; }
+
+// Builds a `PositionIndependentIdTree` buffer: offsets are relative to the start of the buffer.
+// The capacity is fixed upfront (an upper bound) so that pointers returned by `Read` stay valid.
+// Unlike the `IdTreeStorage` contract, the first write is at offset 0: it is always the overflow
+// page which is never referenced by a zero-means-null pointer.
+class BufferStorage final : public IdTreeStorage {
+ public:
+  explicit BufferStorage(size_t capacity) : buf_(capacity, 0) {}
+
+  absl::StatusOr<char*> Read(size_t at, size_t len) const override {
+    if (at > used_ || len > used_ - at) return absl::OutOfRangeError(absl::StrCat("read at ", at));
+    return const_cast<char*>(buf_.data()) + at;
+  }
+
+  absl::StatusOr<uint32_t> Write(const char* buf, size_t len, size_t align) override {
+    const size_t at = AlignUp(used_, align);
+    if (at + len > buf_.size()) return absl::InternalError("compaction buffer is too small");
+    std::memcpy(buf_.data() + at, buf, len);
+    used_ = at + len;
+    return at;
+  }
+
+  // Drops the unused capacity (alignment padding after the last block).
+  std::vector<char> Release() && {
+    buf_.resize(used_);
+    return std::move(buf_);
+  }
+
+ private:
+  std::vector<char> buf_;
+  size_t used_ = 0;
 };
 
 template <size_t N, size_t OVF>
@@ -69,11 +101,7 @@ class Ops {
     const BlockView ovf = OverflowView();
     const size_t ovf_count = PackedCount(ovf.ids, kOvf);
     const size_t tree_count = TreeCount();
-    const size_t capacity = m_.levels == 0 ? 0
-                          : m_.levels == 2 ? kBlock
-                          : m_.levels == 3 ? k3Entries
-                                           : k4Entries;
-    if (tree_count < capacity) {
+    if (tree_count < Capacity(m_.levels)) {
       ABSL_RETURN_IF_ERROR(AppendToTree(tree_count, id, val));
     } else if (ovf_count < kOvf) {
       AppendToOverflow(ovf, ovf_count, id, val);
@@ -121,6 +149,43 @@ class Ops {
     }
     const BlockView ovf = OverflowView();
     emit(ovf.ids, ovf.vals, PackedCount(ovf.ids, kOvf));
+  }
+
+  using Pit = typename Tree::PositionIndependentIdTree;
+  using Entry = std::pair<uint32_t, uint32_t>;
+
+  // Lays out `entries` (sorted by id) contiguously using the smallest layout that holds them.
+  static Pit Build(const IdTreeMetadata& source, const std::vector<Entry>& entries) {
+    const size_t total = entries.size();
+    const uint8_t levels = total <= kOvf ? 0 : total <= kBlock ? 2 : total <= k3Entries ? 3 : 4;
+    const size_t in_tree = std::min(total, Capacity(levels));
+    const size_t lower_blocks = (in_tree + kBlock - 1) / kBlock;
+    const size_t blocks = levels == 0 ? 0 : levels == 2 ? 1 : 1 + lower_blocks;
+    BufferStorage buffer(AlignUp(OVF, Tree::kBlockAlign) + blocks * AlignUp(Tree::kBlockLen, Tree::kBlockAlign));
+
+    Pit pit;
+    pit.meta = source;
+    pit.meta.levels = levels;
+    pit.meta.node_ptr = 0;
+    const std::vector<char> page(OVF, 0);
+    pit.meta.ovrflw_ptr = *buffer.Write(page.data(), page.size(), Tree::kBlockAlign);
+
+    Ops ops(pit.meta, buffer);
+    if (in_tree > 0) {
+      pit.meta.node_ptr = ops.WriteFirstEntry(entries[0].first, entries[0].second);
+      for (size_t i = 1; i < in_tree; ++i) CHECK_OK(ops.AppendToTree(i, entries[i].first, entries[i].second));
+    }
+    const BlockView ovf = ops.OverflowView();
+    for (size_t i = in_tree; i < total; ++i) AppendToOverflow(ovf, i - in_tree, entries[i].first, entries[i].second);
+
+    // Pointers to the chunks / subtrees are in the values of the top block.
+    if (levels > 2) {
+      for (size_t j = 0; j < lower_blocks; ++j) {
+        pit.rewrite_table.push_back(pit.meta.node_ptr + (N + kBlock + j) * sizeof(uint32_t));
+      }
+    }
+    pit.buffer = std::move(buffer).Release();
+    return pit;
   }
 
   std::string DebugString() const {
@@ -208,6 +273,24 @@ class Ops {
     return FindInBlock(Block(top.vals[slot]), id);
   }
 
+  static size_t Capacity(uint8_t levels) {
+    return levels == 0 ? 0 : levels == 2 ? kBlock : levels == 3 ? k3Entries : k4Entries;
+  }
+
+  // Creates the tree structure for `m_.levels` holding a single entry, returns the top block offset.
+  uint32_t WriteFirstEntry(uint32_t id, uint32_t val) {
+    if (m_.levels == 2) return *WriteNewBlock(id, val);
+    const uint32_t top_offset = *WriteBlock(std::vector<uint32_t>(kBlockWords, 0));
+    const uint32_t lower = *WriteNewBlock(id, val);
+    const BlockView top = Block(top_offset);
+    if (m_.levels == 3) {
+      top.vals[0] = lower;
+    } else {
+      AppendToBlock(top, 0, id, lower);
+    }
+    return top_offset;
+  }
+
   size_t TreeCount() const {
     switch (m_.levels) {
       case 2:
@@ -239,7 +322,7 @@ class Ops {
   }
 
   absl::StatusOr<uint32_t> WriteBlock(const std::vector<uint32_t>& block) {
-    return s_.Write(reinterpret_cast<const char*>(block.data()), Tree::kBlockLen, kCacheLine);
+    return s_.Write(reinterpret_cast<const char*>(block.data()), Tree::kBlockLen, Tree::kBlockAlign);
   }
 
   // Writes a new block containing a single entry at position 0.
@@ -396,7 +479,7 @@ absl::StatusOr<IdTreeTemplate<N, OVF>> IdTreeTemplate<N, OVF>::Create(IdTreeMeta
       return absl::DataLossError(absl::StrCat("idtree ", meta.id, " has no overflow page"));
     }
     const std::vector<char> page(kOverflowPageLen, 0);
-    ABSL_ASSIGN_OR_RETURN(meta.ovrflw_ptr, storage.Write(page.data(), page.size(), kCacheLine));
+    ABSL_ASSIGN_OR_RETURN(meta.ovrflw_ptr, storage.Write(page.data(), page.size(), kBlockAlign));
   }
   ABSL_RETURN_IF_ERROR(storage.Read(meta.ovrflw_ptr, kOverflowPageLen).status());
   if (meta.levels != 0) {
@@ -439,6 +522,55 @@ absl::Status IdTreeTemplate<N, OVF>::Update(uint32_t id, uint32_t new_val) {
 template <size_t N, size_t OVF>
 std::string IdTreeTemplate<N, OVF>::DebugString() const {
   return Ops<N, OVF>(meta_, *storage_).DebugString();
+}
+
+template <size_t N, size_t OVF>
+absl::StatusOr<typename IdTreeTemplate<N, OVF>::PositionIndependentIdTree> IdTreeTemplate<N, OVF>::Compact() const {
+  std::vector<std::pair<uint32_t, uint32_t>> entries;
+  Ops<N, OVF>(meta_, *storage_).Scan([&](std::span<const uint32_t> ids, std::span<const uint32_t> vals) {
+    for (size_t i = 0; i < ids.size(); ++i) {
+      if (vals[i] != 0) entries.emplace_back(ids[i], vals[i]);
+    }
+    return true;
+  });
+  return Ops<N, OVF>::Build(meta_, entries);
+}
+
+namespace {
+
+absl::Status CheckDestination(uint32_t offset, size_t len, size_t align) {
+  if (offset % align != 0) {
+    return absl::InvalidArgumentError(absl::StrCat("offset ", offset, " is not alligned to ", align));
+  }
+  if (offset + len > size_t{std::numeric_limits<uint32_t>::max()} + 1) {
+    return absl::OutOfRangeError(absl::StrCat(len, " bytes at offset ", offset, " do not fit in a file"));
+  }
+  return absl::OkStatus();
+}
+
+}  // namespace
+
+template <size_t N, size_t OVF>
+absl::Status IdTreeTemplate<N, OVF>::PositionIndependentIdTree::WriteMetadata(IdTreeMetadata& dest,
+                                                                             uint32_t offset) const {
+  ABSL_RETURN_IF_ERROR(CheckDestination(offset, buffer.size(), kBlockAlign));
+  dest.ovrflw_ptr = meta.ovrflw_ptr + offset;
+  dest.node_ptr = meta.levels == 0 ? 0 : meta.node_ptr + offset;
+  dest.next_id = meta.next_id;
+  dest.levels = meta.levels;
+  dest.flags = meta.flags;
+  return absl::OkStatus();
+}
+
+template <size_t N, size_t OVF>
+absl::Status IdTreeTemplate<N, OVF>::PositionIndependentIdTree::WriteData(char* start_buf, uint32_t offset) const {
+  ABSL_RETURN_IF_ERROR(CheckDestination(offset, buffer.size(), kBlockAlign));
+  if (reinterpret_cast<uintptr_t>(start_buf) % alignof(uint32_t) != 0) {
+    return absl::InvalidArgumentError("destination buffer is not alligned");
+  }
+  std::memcpy(start_buf, buffer.data(), buffer.size());
+  for (uint32_t at : rewrite_table) *reinterpret_cast<uint32_t*>(start_buf + at) += offset;
+  return absl::OkStatus();
 }
 
 template class IdTreeTemplate<32, 4096>;

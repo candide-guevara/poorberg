@@ -92,6 +92,8 @@ class IdTreeTemplate {
   static constexpr size_t kBlockLen = sizeof(uint32_t) * (kNodeEntries + 2 * kBlockEntries);
   static constexpr size_t kMaxLevels = 4;
   static constexpr size_t kMaxEntries = kBlockEntries * kBlockEntries + kOverflowEntries;
+  // Allignment of blocks and overflow pages (cache line).
+  static constexpr size_t kBlockAlign = 64;
 
   // Allocates the overflow page if `meta.ovrflw_ptr` is zero (only valid for a brand new tree).
   // Returns DATA_LOSS if `meta` is inconsistent.
@@ -111,28 +113,37 @@ class IdTreeTemplate {
   void Scan(Scanner scanner) const;
   void UnsafeScan(WriteScanner scanner) const;
 
-  // TODO: implemented in a follow-up change.
+  // A self contained copy of an IdTree, it can be written anywhere in a file.
   struct PositionIndependentIdTree {
+    // `ovrflw_ptr` and `node_ptr` are offsets from the start of `buffer`.
     IdTreeMetadata meta;
     // This buffer contains the overflow page followed by all the chunks needed to hold the
     // nodes of the tree.
+    // It must be written at a file offset multiple of `kBlockAlign`.
     std::vector<char> buffer;
     // When the IdTree contains more than 2 levels, each element in this vector
     // is an offset from `buffer` where the current value must be added with the IdTree destination.
     std::vector<uint32_t> rewrite_table;
 
-    // Write `meta` to `start_buf`.
-    // `offset` is the offset from the start of the file of `start_buf`
-    // (needed to rewrite some members in IdTreeMetadata).
-    absl::Status WriteMetadata(char* start_buf, uint32_t offset) const;
+    // Write `meta` to `dest`, `offset` is the file offset at which `buffer` was written
+    // (needed to rewrite the pointers in IdTreeMetadata).
+    // `dest.id` is left untouched: the id belongs to the destination `IdTreeTable`.
+    // Returns INVALID_ARGUMENT if `offset` is not alligned to `kBlockAlign`,
+    // OUT_OF_RANGE if `buffer` does not fit in a file starting at `offset`.
+    absl::Status WriteMetadata(IdTreeMetadata& dest, uint32_t offset) const;
     // Write `buffer` to `start_buf`.
     // `offset` is the offset from the start of the file of `start_buf`
     // Uses `rewrite_table` to add `offset` to the places that must be relocated.
+    // Same errors as `WriteMetadata`.
     absl::Status WriteData(char* start_buf, uint32_t offset) const;
   };
   // Creates a copy of this IdTree where all chunks are stored contiguously.
   // Empties the overflow page into the tree if it is not empty.
   // Skips the IDs which have been removed (aka their value is 0).
+  //
+  // The copy uses the smallest layout that can hold the remaining entries (the overflow page alone
+  // if they fit in it). The overflow page is only used if the entries exceed the 4 level capacity.
+  // `next_id` is preserved so ids are never re-used.
   absl::StatusOr<PositionIndependentIdTree> Compact() const;
 
   // Returns the id corresponding to the added `val`.

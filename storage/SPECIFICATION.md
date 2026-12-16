@@ -35,4 +35,7 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
   old 3-level top block becomes garbage (left for compaction).
 * Entries are packed in ascending id order; removed ids keep their slot with value 0 (`Update` on them is NOT_FOUND).
 * `Add` builds new blocks off-line and only switches `IdTreeMetadata` once all writes succeeded: on error the tree is unchanged.
-* `Compact` / `PositionIndependentIdTree` are not implemented yet.
+* `Compact` drops removed ids and lays the tree out contiguously (overflow page, top block, chunks/subtrees) in the
+  smallest layout that fits, keeping `next_id`. The buffer must be written at a multiple of `kBlockAlign`;
+  `WriteData` relocates the chunk/subtree pointers listed in `rewrite_table`, `WriteMetadata` relocates
+  `ovrflw_ptr`/`node_ptr` and keeps the destination `id`.

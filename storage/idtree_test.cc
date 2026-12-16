@@ -1,7 +1,9 @@
 #include "idtree.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -82,11 +84,31 @@ struct Layout {
     return entries < kTo2 ? 0 : entries < kTo3 ? 2 : entries < kTo4 ? 3 : 4;
   }
 
+  static size_t AlignedBlockLen() { return FakeStorage::AlignUp(T::kBlockLen, T::kBlockAlign); }
+  static size_t AlignedPageLen() { return FakeStorage::AlignUp(T::kOverflowPageLen, T::kBlockAlign); }
+
   // Enough for a full tree: one block per subtree, the 4 level top block and the garbage 3 level top block.
-  // Assumes blocks are not aligned to more than `kBaseAlign`.
+  // Doubled to have room for a compacted copy.
   static size_t StorageLen() {
     const size_t blocks = T::kMaxEntries / kBlock + 3;
-    return FakeStorage::kBaseAlign + (blocks + 1) * (T::kBlockLen + T::kOverflowPageLen + FakeStorage::kBaseAlign);
+    return 2 * (FakeStorage::kBaseAlign + AlignedPageLen() + blocks * AlignedBlockLen());
+  }
+
+  // Layout of a compacted tree holding `live` entries.
+  static int CompactedLevels(size_t live) {
+    return live <= kOvf ? 0 : live <= kBlock ? 2 : live <= k3Tree ? 3 : 4;
+  }
+  // Number of chunks / subtrees below the top block of a 3/4 level tree.
+  static size_t CompactedLowerBlocks(size_t live) {
+    const size_t in_tree = std::min(live, kBlock * kBlock);
+    return CompactedLevels(live) > 2 ? (in_tree + kBlock - 1) / kBlock : 0;
+  }
+  // The overflow page followed by contiguous aligned blocks.
+  static size_t CompactedLen(size_t live) {
+    const int levels = CompactedLevels(live);
+    const size_t blocks = levels == 0 ? 0 : levels == 2 ? 1 : 1 + CompactedLowerBlocks(live);
+    if (blocks == 0) return T::kOverflowPageLen;
+    return AlignedPageLen() + (blocks - 1) * AlignedBlockLen() + T::kBlockLen;
   }
 };
 
@@ -96,6 +118,10 @@ constexpr size_t kMax = Tree::kMaxEntries;
 static_assert(kMax < 1000, "IdTreeForTest must stay small enough to check every entry after every Add");
 
 uint32_t ValueOf(uint32_t id) { return 1000 + id; }
+
+// Patterns used to remove / update some ids.
+constexpr uint32_t kRemoveEvery = 5;
+constexpr uint32_t kUpdateEvery = 3;
 
 IdTreeMetadata NewMetadata() {
   return IdTreeMetadata{.ovrflw_ptr = 0, .node_ptr = 0, .next_id = 1, .id = 7, .levels = 0, .flags = 0};
@@ -231,8 +257,6 @@ TEST_F(IdTreeTest, UnsafeScanWritesValues) {
 }
 
 TEST_F(IdTreeTest, UpdateAndRemoveAtEveryLevel) {
-  constexpr uint32_t kRemoveEvery = 5;
-  constexpr uint32_t kUpdateEvery = 3;
   // One size per layout, with and without entries in the overflow page.
   for (size_t entries : {L::kOvf, size_t{L::kTo2}, size_t{L::kTo3 - 1}, size_t{L::kFirstLazyChunk},
                          size_t{L::kTo4 - 1}, size_t{L::kFirstLazySubtree}, kMax}) {
@@ -331,6 +355,134 @@ TEST_F(IdTreeTest, DebugString) {
                          "    {1:1001 2:0 3:1003}\n"
                          "    {4:1004 5:1005}\n"
                          "  overflow@", meta_.ovrflw_ptr, " {}\n"));
+}
+
+constexpr uint16_t kDestId = 9;
+
+// Writes `pit` after the current content of `storage` and returns the metadata of the copy.
+template <typename T>
+IdTreeMetadata Place(FakeStorage& storage, const typename T::PositionIndependentIdTree& pit) {
+  const std::vector<char> zeros(pit.buffer.size(), 0);
+  const absl::StatusOr<uint32_t> offset = storage.Write(zeros.data(), zeros.size(), T::kBlockAlign);
+  CHECK_OK(offset.status());
+  CHECK_OK(pit.WriteData(*storage.Read(*offset, zeros.size()), *offset));
+  IdTreeMetadata dest = NewMetadata();
+  dest.id = kDestId;
+  CHECK_OK(pit.WriteMetadata(dest, *offset));
+  return dest;
+}
+
+// Removes every `kRemoveEvery` id, returns the number of remaining entries.
+template <typename T>
+size_t RemoveSome(T& tree, size_t entries) {
+  for (uint32_t id = kRemoveEvery; id <= entries; id += kRemoveEvery) CHECK_OK(tree.Remove(id));
+  return entries - entries / kRemoveEvery;
+}
+
+TEST_F(IdTreeTest, CompactAtEverySize) {
+  for (size_t entries = 0; entries <= kMax; ++entries) {
+    SCOPED_TRACE(absl::StrCat("entries ", entries));
+    Reset();
+    Tree tree = CreateWithEntries(entries);
+    const size_t live = RemoveSome(tree, entries);
+
+    absl::StatusOr<Tree::PositionIndependentIdTree> pit = tree.Compact();
+    ASSERT_THAT(pit, IsOk());
+    EXPECT_EQ(pit->buffer.size(), L::CompactedLen(live));
+    EXPECT_EQ(pit->rewrite_table.size(), L::CompactedLowerBlocks(live));
+
+    IdTreeMetadata dest = Place<Tree>(storage_, *pit);
+    EXPECT_EQ(dest.id, kDestId);
+    EXPECT_EQ(dest.levels, L::CompactedLevels(live));
+    EXPECT_EQ(dest.next_id, meta_.next_id);
+    absl::StatusOr<Tree> copy = Tree::Create(dest, storage_);
+    ASSERT_THAT(copy, IsOk());
+    for (uint32_t id = 0; id <= entries + 1; ++id) ASSERT_EQ(copy->Get(id), tree.Get(id)) << "id " << id;
+
+    // Only the remaining entries are kept.
+    Scanned scanned = ScanAll(*copy);
+    ASSERT_EQ(scanned.ids.size(), live);
+    for (size_t i = 0; i < live; ++i) ASSERT_EQ(scanned.vals[i], ValueOf(scanned.ids[i]));
+
+    // The copy keeps growing until it holds `kMax` entries.
+    for (uint32_t id = entries + 1; id <= entries + kMax - live; ++id) {
+      ASSERT_THAT(copy->Add(ValueOf(id)), IsOkAndHolds(id));
+    }
+    EXPECT_THAT(copy->Add(1), StatusIs(absl::StatusCode::kResourceExhausted));
+    for (uint32_t id = 1; id <= entries + kMax - live; ++id) {
+      const uint32_t expected = id <= entries && id % kRemoveEvery == 0 ? 0 : ValueOf(id);
+      ASSERT_EQ(copy->Get(id), expected) << "id " << id;
+    }
+  }
+}
+
+TEST_F(IdTreeTest, CompactKeepsOverflowWhenTreeIsFull) {
+  Tree tree = CreateWithEntries(kMax);
+  absl::StatusOr<Tree::PositionIndependentIdTree> pit = tree.Compact();
+  ASSERT_THAT(pit, IsOk());
+  IdTreeMetadata dest = Place<Tree>(storage_, *pit);
+  absl::StatusOr<Tree> copy = Tree::Create(dest, storage_);
+  ASSERT_THAT(copy, IsOk());
+  EXPECT_EQ(dest.levels, 4);
+  ExpectContent(*copy, kMax);
+  EXPECT_THAT(copy->Add(1), StatusIs(absl::StatusCode::kResourceExhausted));
+}
+
+TEST_F(IdTreeTest, CompactIsIdempotent) {
+  Tree tree = CreateWithEntries(L::kFirstLazySubtree);
+  RemoveSome(tree, L::kFirstLazySubtree);
+  absl::StatusOr<Tree::PositionIndependentIdTree> pit = tree.Compact();
+  ASSERT_THAT(pit, IsOk());
+  IdTreeMetadata dest = Place<Tree>(storage_, *pit);
+  absl::StatusOr<Tree> copy = Tree::Create(dest, storage_);
+  ASSERT_THAT(copy, IsOk());
+
+  absl::StatusOr<Tree::PositionIndependentIdTree> again = copy->Compact();
+  ASSERT_THAT(again, IsOk());
+  EXPECT_EQ(again->buffer, pit->buffer);
+  EXPECT_EQ(again->rewrite_table, pit->rewrite_table);
+  EXPECT_EQ(again->meta.ovrflw_ptr, pit->meta.ovrflw_ptr);
+  EXPECT_EQ(again->meta.node_ptr, pit->meta.node_ptr);
+  EXPECT_EQ(again->meta.next_id, pit->meta.next_id);
+  EXPECT_EQ(again->meta.levels, pit->meta.levels);
+}
+
+TEST_F(IdTreeTest, PositionIndependentTreeErrors) {
+  Tree tree = CreateWithEntries(L::kTo4);
+  absl::StatusOr<Tree::PositionIndependentIdTree> pit = tree.Compact();
+  ASSERT_THAT(pit, IsOk());
+  std::vector<char> dest_buf(pit->buffer.size());
+  IdTreeMetadata dest = NewMetadata();
+  const IdTreeMetadata dest_before = dest;
+
+  const uint32_t misaligned = Tree::kBlockAlign + 1;
+  EXPECT_THAT(pit->WriteData(dest_buf.data(), misaligned), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(pit->WriteMetadata(dest, misaligned), StatusIs(absl::StatusCode::kInvalidArgument));
+  // The last aligned offset of a 4GB file cannot hold the buffer.
+  const uint32_t too_far = std::numeric_limits<uint32_t>::max() / Tree::kBlockAlign * Tree::kBlockAlign;
+  EXPECT_THAT(pit->WriteData(dest_buf.data(), too_far), StatusIs(absl::StatusCode::kOutOfRange));
+  EXPECT_THAT(pit->WriteMetadata(dest, too_far), StatusIs(absl::StatusCode::kOutOfRange));
+  EXPECT_EQ(std::memcmp(&dest, &dest_before, sizeof(dest)), 0);
+}
+
+TEST(IdTreeFullSizeTest, Compact) {
+  using FullL = Layout<IdTree>;
+  FakeStorage storage(FullL::StorageLen());
+  IdTreeMetadata meta = NewMetadata();
+  absl::StatusOr<IdTree> tree = IdTree::Create(meta, storage);
+  ASSERT_THAT(tree, IsOk());
+  const size_t entries = FullL::kFirstLazySubtree;
+  for (uint32_t id = 1; id <= entries; ++id) ASSERT_THAT(tree->Add(ValueOf(id)), IsOk());
+  const size_t live = RemoveSome(*tree, entries);
+
+  absl::StatusOr<IdTree::PositionIndependentIdTree> pit = tree->Compact();
+  ASSERT_THAT(pit, IsOk());
+  EXPECT_EQ(pit->buffer.size(), FullL::CompactedLen(live));
+  IdTreeMetadata dest = Place<IdTree>(storage, *pit);
+  EXPECT_EQ(dest.levels, FullL::CompactedLevels(live));
+  absl::StatusOr<IdTree> copy = IdTree::Create(dest, storage);
+  ASSERT_THAT(copy, IsOk());
+  for (uint32_t id = 0; id <= entries + 1; ++id) ASSERT_EQ(copy->Get(id), tree->Get(id)) << "id " << id;
 }
 
 TEST(IdTreeFullSizeTest, FillsToMaxEntries) {
