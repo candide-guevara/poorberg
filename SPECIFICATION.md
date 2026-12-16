@@ -10,3 +10,9 @@ The goal of this project is to create a financial analysis app based on a homegr
   * However this specification should not become a bible, niche details should be found by reading the code.
   * If this specification gets to large, rewrite some sections to re-summarize and leave out details.
 
+## Coding conventions
+
+* No magic values: where reasonable, tests (and code) must use the constants defined in the code instead of duplicating
+  their values, so that changing a single constant propagates everywhere. Golden outputs tied to a configuration must
+  `static_assert` the configuration they assume.
+
