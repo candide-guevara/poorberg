@@ -207,5 +207,8 @@ using IdTreeReader = IdTreeReaderTemplate<32, 4096>;
 using IdTree = IdTreeTemplate<32, 4096>;
 using IdTreeForTest = IdTreeTemplate<3, 8>;
 static_assert(sizeof(IdTree) == sizeof(IdTreeReader), "IdTree must not add data members");
+// Overflow lookups bisect cache lines then scan one (see `UpperBoundByLine`).
+static_assert(IdTree::kOverflowEntries % (IdTree::kBlockAlign / sizeof(uint32_t)) == 0,
+              "the overflow page keys must fill whole cache lines");
 
 }  // namespace poorberg::storage

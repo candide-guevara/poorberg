@@ -26,6 +26,22 @@ size_t UpperBoundInNode(const uint32_t* keys, uint32_t id) {
   return count;
 }
 
+// The `std::upper_bound` index of `id` in `LEN` packed ascending keys made of whole cache lines of `LINE_KEYS`.
+// Bisects on the first key of each line (conditional moves), then counts in that line: a binary search down to a
+// single key has a longer dependency chain.
+template <size_t LEN, size_t LINE_KEYS>
+size_t UpperBoundByLine(const uint32_t* keys, uint32_t id) {
+  static_assert(LEN % LINE_KEYS == 0);
+  size_t base = 0;
+  size_t lines = LEN / LINE_KEYS;
+  while (lines > 1) {
+    const size_t half = lines / 2;
+    base = LessThanKey(id, keys[(base + half) * LINE_KEYS]) ? base : base + half;
+    lines -= half;
+  }
+  return base * LINE_KEYS + UpperBoundInNode<LINE_KEYS>(keys + base * LINE_KEYS, id);
+}
+
 // Same as `std::upper_bound` with `LessThanKey` on `len > 0` keys, the comparisons become conditional moves.
 size_t UpperBound(const uint32_t* keys, size_t len, uint32_t id) {
   const uint32_t* base = keys;
@@ -100,6 +116,7 @@ class Ops {
   static_assert(kOvf > 0 && OVF % Tree::kOverflowEntryLen == 0, "invalid overflow page length");
   // Each growth moves the overflow page plus one entry to a fresh block.
   static_assert(kOvf + 1 <= kBlock, "the overflow page must fit in a single block");
+  static constexpr size_t kLineKeys = Tree::kBlockAlign / sizeof(uint32_t);
   static_assert(Tree::kMaxEntries < std::numeric_limits<uint32_t>::max(), "ids must fit uint32_t");
 
   Ops(IdTreeMetadata& meta, IdTreeStorage& storage) : m_(meta), s_(storage), base_(storage.Base()) {}
@@ -109,7 +126,7 @@ class Ops {
     // The overflow page holds the newest ids (it is only used once the tree is full), so a single
     // comparison tells where `id` can be.
     const BlockView ovf = OverflowView();
-    if (ovf.ids[0] != 0 && id >= ovf.ids[0]) return Find(ovf, kOvf, id);
+    if (ovf.ids[0] != 0 && id >= ovf.ids[0]) return FindInOverflow(ovf, id);
     switch (m_.levels) {
       case 0: return nullptr;
       case 2: return LocateIn2(id);
@@ -283,9 +300,15 @@ class Ops {
     return slot >= 0 && b.ids[slot] == id ? &b.vals[slot] : nullptr;
   }
 
-  // Searches a flat sorted array of `len` ids (zero terminated).
-  static uint32_t* Find(const BlockView& b, size_t len, uint32_t id) {
-    const size_t k = UpperBound(b.ids, len, id);
+  // Searches the packed sorted ids of the overflow page (zero terminated).
+  static uint32_t* FindInOverflow(const BlockView& b, uint32_t id) {
+    size_t k;
+    // Only small test configurations do not fill whole cache lines (see the `IdTree` static_assert).
+    if constexpr (kOvf % kLineKeys == 0) {
+      k = UpperBoundByLine<kOvf, kLineKeys>(b.ids, id);
+    } else {
+      k = UpperBound(b.ids, kOvf, id);
+    }
     if (k == 0 || b.ids[k - 1] != id) return nullptr;
     return &b.vals[k - 1];
   }
