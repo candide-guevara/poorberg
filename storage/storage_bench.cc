@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <random>
 #include <string>
@@ -50,9 +51,11 @@ constexpr uint64_t kSeed = 42;
 constexpr size_t kRandomIds = size_t{1} << 20;
 const char kTreeName[] = "blobs";
 
+// A blob sum cannot overflow 32 bits, which halves the vector widening work compared to 64 bit sums.
+static_assert(kMaxBlobLen * std::numeric_limits<unsigned char>::max() <= std::numeric_limits<uint32_t>::max());
 uint64_t Sum(const void* blob, size_t len) {
   const auto* bytes = static_cast<const unsigned char*>(blob);
-  uint64_t sum = 0;
+  uint32_t sum = 0;
   for (size_t i = 0; i < len; ++i) sum += bytes[i];
   return sum;
 }
