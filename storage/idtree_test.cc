@@ -584,6 +584,32 @@ TEST(IdTreeFullSizeTest, RemoveFromOverflowShiftsEntries) {
   }
 }
 
+// Overflow lookups bisect cache lines (only with the full-size configuration, see the `IdTree` static_assert).
+TEST(IdTreeFullSizeTest, GetInOverflowPage) {
+  using FullL = Layout<IdTree>;
+  constexpr uint32_t kLineKeys = IdTree::kBlockAlign / sizeof(uint32_t);
+  FakeStorage storage(FullL::StorageLen());
+  IdTreeMetadata meta = NewMetadata();
+  absl::StatusOr<IdTree> tree = CreateTree<IdTree>(meta, storage);
+  ASSERT_THAT(tree, IsOk());
+
+  // Every fill level, so the last id lands at every position of every cache line.
+  for (uint32_t entries = 1; entries <= IdTree::kOverflowEntries; ++entries) {
+    ASSERT_THAT(tree->Add(ValueOf(entries)), IsOkAndHolds(entries));
+    for (uint32_t id = 1; id <= entries; ++id) ASSERT_EQ(tree->Get(id), ValueOf(id)) << id << " of " << entries;
+    ASSERT_EQ(tree->Get(entries + 1), 0u) << entries;
+  }
+  ASSERT_EQ(meta.levels, 0);
+  EXPECT_EQ(tree->Get(0), 0u);
+
+  // Removing the first id of every line shifts the following ones across line boundaries.
+  auto is_removed = [&](uint32_t id) { return (id - 1) % kLineKeys == 0; };
+  for (uint32_t id = 1; id <= IdTree::kOverflowEntries; id += kLineKeys) ASSERT_THAT(tree->Remove(id), IsOk());
+  for (uint32_t id = 1; id <= IdTree::kOverflowEntries + 1; ++id) {
+    ASSERT_EQ(tree->Get(id), is_removed(id) || id > IdTree::kOverflowEntries ? 0 : ValueOf(id)) << id;
+  }
+}
+
 TEST(IdTreeFullSizeTest, FillsToMaxEntries) {
   using FullL = Layout<IdTree>;
   FakeStorage storage(FullL::StorageLen());
