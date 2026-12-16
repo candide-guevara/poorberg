@@ -59,8 +59,8 @@ TEST_LDLIBS = $(shell $(DEPS_PKG_CONFIG) --static --libs $(TEST_PKGS) $(ABSL_PKG
 # OpenSSL is a C library, the system one is fine.
 CRYPTO_LDLIBS := $(shell pkg-config --libs libcrypto)
 
-LIB_SRCS := mmap_file.cc idtree_table.cc idtree.cc storage.cc
-TEST_SRCS := mmap_file_test.cc idtree_table_test.cc idtree_test.cc storage_test.cc
+LIB_SRCS := mmap_file.cc idtree_table.cc idtree.cc storage.cc compaction.cc
+TEST_SRCS := mmap_file_test.cc idtree_table_test.cc idtree_test.cc storage_test.cc compaction_test.cc
 
 LIB_OBJS := $(LIB_SRCS:%.cc=$(BUILD_DIR)/%.o)
 TESTS := $(TEST_SRCS:%.cc=$(BUILD_DIR)/%)

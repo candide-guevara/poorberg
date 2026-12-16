@@ -11,7 +11,6 @@
 namespace poorberg::storage {
 namespace {
 
-constexpr size_t kTableOffset = sizeof(MmapFileHeader);
 // A new `MemoryIdTreeTable` is this many times larger than needed so tables can be added later.
 constexpr size_t kTableGrowth = 2;
 
@@ -59,11 +58,11 @@ absl::Status RawStorage::Close() {
 }
 
 absl::StatusOr<std::optional<IdTreeTable>> RawStorage::ReadTreeTable(const MmapHandle& handle) {
-  absl::StatusOr<char*> header = handle.Read(kTableOffset, sizeof(MemoryIdTreeTable));
+  absl::StatusOr<char*> header = handle.Read(kTreeTableOffset, sizeof(MemoryIdTreeTable));
   if (absl::IsOutOfRange(header.status())) return std::nullopt;
   ABSL_RETURN_IF_ERROR(header.status());
   const uint32_t len = reinterpret_cast<const MemoryIdTreeTable*>(*header)->total_blob_len;
-  absl::StatusOr<char*> blob = handle.Read(kTableOffset, len);
+  absl::StatusOr<char*> blob = handle.Read(kTreeTableOffset, len);
   if (!blob.ok()) {
     return absl::DataLossError(absl::StrCat("the idtree table does not fit in the file: ", blob.status().message()));
   }
@@ -129,9 +128,9 @@ absl::Status UnsafeRawStorage::CreateIdTrees(const std::vector<std::string>& nam
     ABSL_ASSIGN_OR_RETURN(const std::vector<char> blob,
                           InitIdTreeTable(AlignUp(kTableGrowth * needed, MemoryIdTreeTable::kMinSize), names));
     ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(blob.data(), blob.size(), alignof(IdTreeMetadata)));
-    if (offset != kTableOffset) {
+    if (offset != kTreeTableOffset) {
       ABSL_RETURN_IF_ERROR(handle_.UnsafeClear(offset, blob.size()));
-      return absl::InternalError(absl::StrCat("the idtree table was written at ", offset, " instead of ", kTableOffset));
+      return absl::InternalError(absl::StrCat("the idtree table was written at ", offset, " instead of ", kTreeTableOffset));
     }
     ABSL_ASSIGN_OR_RETURN(tree_table_, ReadTreeTable(handle_));
   } else if (!names.empty()) {
@@ -164,7 +163,7 @@ absl::Status UnsafeRawStorage::DeleteIdTrees(const std::vector<uint32_t>& ids) {
 absl::StatusOr<IdTree> UnsafeRawStorage::GetIdTree(uint32_t tree_id) const { return Tree(tree_id); }
 
 absl::Status UnsafeRawStorage::WriteTreeTable(const std::vector<char>& blob) {
-  ABSL_RETURN_IF_ERROR(handle_.UnsafeWrite(blob.data(), kTableOffset, blob.size()).status());
+  ABSL_RETURN_IF_ERROR(handle_.UnsafeWrite(blob.data(), kTreeTableOffset, blob.size()).status());
   ABSL_ASSIGN_OR_RETURN(tree_table_, ReadTreeTable(handle_));
   if (!tree_table_.has_value()) return absl::DataLossError("the idtree table cannot be read back");
   return absl::OkStatus();

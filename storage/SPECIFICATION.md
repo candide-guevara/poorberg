@@ -52,3 +52,12 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 * Table changes (`CreateIdTrees`, `DeleteIdTrees`) are chained in memory and rewritten in place with `UnsafeWrite`,
   so they are all-or-nothing. Deleted trees' nodes are left for compaction.
 * Blobs are written unaligned; a failed `WriteBlob` clears the written space. `Scan` passes nullptr for removed ids.
+
+## Compaction (`compaction.h`)
+
+* A friend of `RawStorage`. `Create` opens (and locks) the source; `Run` writes `<path>.compact`, renames it over
+  `<path>` while still holding the source lock, then closes the source (single use on success).
+* The table blob is copied verbatim (same size, tree ids and names); every tree is `Compact`ed and written at
+  `kBlockAlign` first so all the nodes are packed together (the storage is read heavy), then `UnsafeScan` moves the
+  blobs tree by tree in id order (length from `BlobLen`, shared blobs copied once).
+* On error the temp copy is removed, the source is untouched and `Run` can be retried.

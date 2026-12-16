@@ -64,6 +64,11 @@ class RawStorage {
   absl::StatusOr<uint32_t> WriteBlob(uint32_t tree_id, const char* buf, size_t len);
 
  protected:
+  // Copies the trees and their blobs to a new file.
+  friend class Compaction;
+
+  static constexpr size_t kTreeTableOffset = sizeof(MmapFileHeader);
+
   // Adapts `MmapHandle` to the interface needed by `IdTree`.
   class TreeStorage final : public IdTreeStorage {
    public:
