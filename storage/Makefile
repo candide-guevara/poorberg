@@ -1,10 +1,11 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++20 -O2 -g -Wall -Wextra -Werror
-BUILD_DIR := /tmp/poorberg
-# Convenience symlink to BUILD_DIR.
+DEFAULT_BUILD_DIR := /tmp/poorberg
+BUILD_DIR := $(DEFAULT_BUILD_DIR)
+# Convenience symlink to DEFAULT_BUILD_DIR, left alone when BUILD_DIR is overridden.
 BUILD_LINK := build
 
-ABSL_PKGS := absl_status absl_statusor absl_status_builder absl_strings absl_synchronization absl_check absl_log
+ABSL_PKGS := absl_status absl_statusor absl_status_builder absl_strings absl_synchronization absl_check absl_log absl_flat_hash_map absl_flat_hash_set
 TEST_PKGS := gtest gmock gtest_main absl_status_matchers
 
 LIB_CFLAGS := $(shell pkg-config --cflags $(ABSL_PKGS) libcrypto)
@@ -12,8 +13,8 @@ LIB_LDLIBS := $(shell pkg-config --libs $(ABSL_PKGS) libcrypto)
 TEST_CFLAGS := $(shell pkg-config --cflags $(TEST_PKGS))
 TEST_LDLIBS := $(shell pkg-config --libs $(TEST_PKGS))
 
-LIB_SRCS := mmap_file.cc
-TEST_SRCS := mmap_file_test.cc
+LIB_SRCS := mmap_file.cc idtree_table.cc
+TEST_SRCS := mmap_file_test.cc idtree_table_test.cc
 
 LIB_OBJS := $(LIB_SRCS:%.cc=$(BUILD_DIR)/%.o)
 TESTS := $(TEST_SRCS:%.cc=$(BUILD_DIR)/%)
@@ -37,7 +38,7 @@ $(BUILD_DIR)/%_test: $(BUILD_DIR)/%_test.o $(LIB_OBJS)
 
 $(BUILD_DIR):
 	mkdir -p $@
-	ln -sfn $@ $(BUILD_LINK)
+	$(if $(filter $(DEFAULT_BUILD_DIR),$@),ln -sfn $@ $(BUILD_LINK))
 
 clean:
 	rm -rf $(BUILD_DIR) $(BUILD_LINK)

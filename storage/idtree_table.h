@@ -1,5 +1,15 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "absl/container/flat_hash_map.h"
+#include "absl/status/statusor.h"
+#include "absl/strings/string_view.h"
+
 namespace poorberg::storage {
 
 // What we call an "IdTree" is a special b+ tree taylored to map an integer to a file offset.
@@ -10,59 +20,87 @@ namespace poorberg::storage {
 // * Where the overflow page is starts (see `IdTreeTemplate`)
 struct IdTreeMetadata {
   // Should never be zero and will remain constant throughout the whole life of the IdTree.
-  uint32_t ovrflw_ptr; 
-  uint32_t node_ptr; 
+  // Note: `AddTable` creates entries with a zero value, higher layers must allocate it.
+  uint32_t ovrflw_ptr;
+  uint32_t node_ptr;
   // Keys are ALWAYS inserted to an IdTree in ascending order.
   // This variable contains the lowest id that has not been inserted.
   // For an empty IdTree this value is 1.
   uint32_t next_id;
   // The id for the tree itself, unrelated to the id **contained** inside the tree.
-  uint16_t id;  
+  // Strictly positive and unique within a `MemoryIdTreeTable`.
+  uint16_t id;
   // The number of levels for the tree.
   uint8_t  levels;
   uint8_t  flags;
-}
-static_assert(sizeof(IdTreeMetadata) % size_of(uint32_t) == 0,
+};
+static_assert(sizeof(IdTreeMetadata) % sizeof(uint32_t) == 0,
               "IdTreeMetadata size must be alligned");
 
 // A blob containing the metadata and name arrays for idtrees.
 // It is structured as follows
 // `total_blob_len`, `entries`, array of `entries` IdTreeMetadata,
 // array of char containing the concatenation of `entries` table names (null terminated strings).
+// Names are in the same order as the metadata entries, the rest of the blob is zeroed out.
 struct MemoryIdTreeTable {
-  constexpr kMinSize = 4096;
+  static constexpr uint32_t kMinSize = 4096;
   uint32_t total_blob_len;
   uint32_t entries;
-  char[] meta_and_names;
-}
+  // Followed by `meta_and_names`.
+};
 
+// A view over a `MemoryIdTreeTable` blob, it does not own the memory.
+// Methods taking an `id` refer to `IdTreeMetadata.id`, it panics if the id does not exist.
 class IdTreeTable {
   public:
    IdTreeMetadata& WritableMetadata(uint32_t id);
    absl::string_view TableName(uint32_t id) const;
    const IdTreeMetadata& Metadata(uint32_t id) const;
+   // Maps table names to their id.
    const absl::flat_hash_map<absl::string_view, uint32_t>& TableNames() const;
 
    // These operations cannot be done "in-place" since they may invalidate the positions of other elements in the blob.
    // For this reasons, they return a brand new blob to be written when it is safe (aka ALL previous references
    // to the metadata or name entries must have been dropped)..
-   absl::StatusOr<std::vector<char>> AddTable(absl::string_view name);
-   absl::StatusOr<std::vector<char>> DelTable(absl::string_view name);
+   // The new blob has the same `total_blob_len`, this object is NOT modified.
+   //
+   // New tables get `max(existing ids) + 1` so ids of deleted tables may be re-used.
+   // Returns INVALID_ARGUMENT if the name is empty or contains '\0'.
+   // Returns ALREADY_EXISTS if the name is taken.
+   // Returns FAILED_PRECONDITION if the new table does not fit in the blob.
+   // Returns RESOURCE_EXHAUSTED if there are no more ids.
+   absl::StatusOr<std::vector<char>> AddTable(absl::string_view name) const;
+   // Returns NOT_FOUND if there is no table with that name.
+   absl::StatusOr<std::vector<char>> DelTable(absl::string_view name) const;
+
   private:
+    friend absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf);
+
+    IdTreeTable() = default;
+    // Linear scan: there are at most a few thousand tables.
+    size_t IndexOf(uint32_t id) const;
+
+    // Logically const: not marked `const` only so that the object can be re-assigned
+    // after a new blob has been written and read back.
+    //
     // Points to the start of the tree table blob.
-    MemoryIdTreeTable* const metadata_blob_;
-    const std::span<IdTreeMetadata&> metadata_view_;
-    const std::vector<absl::string_view> names_;
-    const absl::flat_hash_map<absl::string_view, uint32_t> table_names_;
+    MemoryIdTreeTable* metadata_blob_ = nullptr;
+    std::span<IdTreeMetadata> metadata_view_;
+    // Same order as `metadata_view_`.
+    std::vector<absl::string_view> names_;
+    absl::flat_hash_map<absl::string_view, uint32_t> table_names_;
 };
 
-// The idtree table is ALWAYS the first blob in `mem`.
-// Checks that `total_blob_len` is a multiple of `MemoryIdTreeTable.kMinSize`.
-// If there is no first blob then return NOT_FOUND error.
+// Checks that `total_blob_len` is a non-zero multiple of `MemoryIdTreeTable.kMinSize`
+// and that the blob is well formed, returns DATA_LOSS otherwise.
+// `buf` must be alligned for `IdTreeMetadata` (INVALID_ARGUMENT otherwise) and outlive the result.
 absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf);
 
 // Even if the table is smaller, the blob will be `len` size.
-absl::StatusOr<std::vector<char>> InitIdTreeTable(MmapHandle& mem, size_t len,
+// Tables get ids 1..N in the order of `names`.
+// Returns INVALID_ARGUMENT if `len` is not a non-zero multiple of `MemoryIdTreeTable.kMinSize`,
+// or if `names` contains duplicates, empty names or names containing '\0'.
+// Returns FAILED_PRECONDITION if the tables do not fit in `len`.
+absl::StatusOr<std::vector<char>> InitIdTreeTable(size_t len,
                                                   const std::vector<std::string>& names);
-}
-
+}  // namespace poorberg::storage
