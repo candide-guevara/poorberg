@@ -77,6 +77,7 @@ class RawStorage {
    public:
     explicit TreeStorage(MmapHandle* handle) : handle_(handle) {}
     absl::StatusOr<char*> Read(size_t at, size_t len) const override;
+    char* Base() const override { return handle_->OffsetToAddr(0); }
     absl::StatusOr<uint32_t> Write(const char* buf, size_t len, size_t align) override;
 
    private:

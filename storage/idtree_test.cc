@@ -39,6 +39,8 @@ class FakeStorage final : public IdTreeStorage {
     return buf_.get() + at;
   }
 
+  char* Base() const override { return buf_.get(); }
+
   absl::StatusOr<uint32_t> Write(const char* buf, size_t len, size_t align) override {
     if (fail_after_ == 0) return absl::FailedPreconditionError("injected failure");
     if (fail_after_ > 0) --fail_after_;

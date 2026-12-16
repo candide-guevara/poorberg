@@ -20,6 +20,9 @@ class IdTreeStorage {
   virtual ~IdTreeStorage() = default;
   // Returns a pointer to `len` bytes starting at offset `at`.
   virtual absl::StatusOr<char*> Read(size_t at, size_t len) const = 0;
+  // The address of offset 0, it must remain valid for the lifetime of the storage.
+  // Used for unchecked accesses once `Read` validated the tree (see `IdTreeReaderTemplate::Create`).
+  virtual char* Base() const = 0;
   // Writes `buf`, may add padding to make sure the buffer is written to the specified allignment.
   // Returns the start offset at which the blob was written, it is never 0.
   // Existing pointers returned by `Read` must remain valid.
@@ -108,7 +111,7 @@ class IdTreeReaderTemplate {
 
   // Generate code optmized for the number of levels of the tree.
   // Returns zero if the key was not found (or was removed).
-  // Panics if the storage cannot be read (corrupted metadata).
+  // Nodes are accessed without bound checks: corrupted pointers inside the tree are undefined behavior.
   uint32_t Get(uint32_t id) const;
 
   using Scanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<const uint32_t> val)>;

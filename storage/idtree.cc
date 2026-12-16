@@ -65,6 +65,8 @@ class BufferStorage final : public IdTreeStorage {
     return const_cast<char*>(buf_.data()) + at;
   }
 
+  char* Base() const override { return const_cast<char*>(buf_.data()); }
+
   absl::StatusOr<uint32_t> Write(const char* buf, size_t len, size_t align) override {
     const size_t at = AlignUp(used_, align);
     if (at + len > buf_.size()) return absl::InternalError("compaction buffer is too small");
@@ -100,7 +102,7 @@ class Ops {
   static_assert(kOvf + 1 <= kBlock, "the overflow page must fit in a single block");
   static_assert(Tree::kMaxEntries < std::numeric_limits<uint32_t>::max(), "ids must fit uint32_t");
 
-  Ops(IdTreeMetadata& meta, IdTreeStorage& storage) : m_(meta), s_(storage) {}
+  Ops(IdTreeMetadata& meta, IdTreeStorage& storage) : m_(meta), s_(storage), base_(storage.Base()) {}
 
   uint32_t* Locate(uint32_t id) const {
     if (id == 0 || id >= m_.next_id) return nullptr;
@@ -256,16 +258,13 @@ class Ops {
   }
 
  private:
-  uint32_t* Words(uint32_t offset, size_t len) const {
-    absl::StatusOr<char*> data = s_.Read(offset, len);
-    CHECK_OK(data.status()) << "corrupted idtree " << m_.id;
-    return reinterpret_cast<uint32_t*>(*data);
-  }
+  // Unchecked: offsets come from the validated metadata or from the tree itself.
+  uint32_t* Words(uint32_t offset) const { return reinterpret_cast<uint32_t*>(base_ + offset); }
 
-  BlockView Block(uint32_t offset) const { return ViewOf(Words(offset, Tree::kBlockLen)); }
+  BlockView Block(uint32_t offset) const { return ViewOf(Words(offset)); }
   static BlockView ViewOf(uint32_t* words) { return {words, words + N, words + N + kBlock}; }
   BlockView OverflowView() const {
-    uint32_t* words = Words(m_.ovrflw_ptr, OVF);
+    uint32_t* words = Words(m_.ovrflw_ptr);
     return {nullptr, words, words + kOvf};
   }
 
@@ -499,6 +498,7 @@ class Ops {
 
   IdTreeMetadata& m_;
   IdTreeStorage& s_;
+  char* const base_;
 };
 
 }  // namespace
