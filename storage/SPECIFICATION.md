@@ -9,8 +9,12 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 
 * `make test` builds and runs the unit tests, `make asan` does the same with address + undefined behavior sanitizers (clang).
 * Everything goes to `/tmp/poorberg/<flavor>` (symlinked as `build/`). Abseil and gtest are cloned at pinned tags and built
-  from source per flavor with the same compiler and flags as our code (abseil's ABI depends on them); only openssl comes
-  from the system. The first build of a flavor takes ~1 min, `make distclean` wipes everything.
+  from source per flavor with the same compiler and flags as our code (abseil's ABI depends on them); only openssl and
+  sqlite come from the system. The first build of a flavor takes ~1 min, `make distclean` wipes everything.
+* `make bench` (release) runs `storage_bench.cc` (google benchmark): random reads and read-only scans of `RawStorage`
+  vs a SQLite `blobs(id INTEGER PRIMARY KEY, data BLOB)` table, for the largest table of each IdTree layout.
+  SQLite runs prepared statements inside one read transaction (the counterpart of `ReadScope`; autocommit costs
+  ~10x on point reads), with and without mmap. Data lives in /dev/shm.
 
 ## MmapHandle (`mmap_file.h`)
 

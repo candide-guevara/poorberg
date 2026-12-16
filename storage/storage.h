@@ -80,7 +80,7 @@ class RawStorage {
     MmapHandle* const handle_;
   };
 
-  RawStorage(MmapHandle handle, std::optional<IdTreeTable> tree_table);
+  explicit RawStorage(MmapHandle handle);
 
   // Returns NOT_FOUND if the tree does not exist,
   // FAILED_PRECONDITION if its overflow page was not allocated.

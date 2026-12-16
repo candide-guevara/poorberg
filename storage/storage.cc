@@ -32,8 +32,7 @@ absl::StatusOr<uint32_t> RawStorage::TreeStorage::Write(const char* buf, size_t 
   return handle_->SafeWrite(buf, len, align);
 }
 
-RawStorage::RawStorage(MmapHandle handle, std::optional<IdTreeTable> tree_table)
-    : handle_(std::move(handle)), tree_table_(std::move(tree_table)), tree_storage_(&handle_) {}
+RawStorage::RawStorage(MmapHandle handle) : handle_(std::move(handle)), tree_storage_(&handle_) {}
 
 RawStorage::RawStorage(RawStorage&& other) noexcept
     : handle_(std::move(other.handle_)), tree_table_(std::move(other.tree_table_)), tree_storage_(&handle_) {
@@ -44,12 +43,12 @@ RawStorage::~RawStorage() = default;
 
 absl::StatusOr<RawStorage> RawStorage::Create(absl::string_view path) {
   ABSL_ASSIGN_OR_RETURN(MmapHandle handle, Open(path));
-  std::optional<IdTreeTable> tree_table;
+  RawStorage storage(std::move(handle));
   {
-    MmapHandle::Scope scope = handle.ReadScope();
-    ABSL_ASSIGN_OR_RETURN(tree_table, ReadTreeTable(handle));
+    MmapHandle::Scope scope = storage.ReadScope();
+    ABSL_ASSIGN_OR_RETURN(storage.tree_table_, ReadTreeTable(storage.handle_));
   }
-  return RawStorage(std::move(handle), std::move(tree_table));
+  return storage;
 }
 
 absl::Status RawStorage::Close() {

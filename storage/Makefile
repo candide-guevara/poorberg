@@ -1,6 +1,7 @@
 # Usage:
 #   make [all|test]   build / run the tests (FLAVOR=release by default)
 #   make asan         run the tests with address + undefined behavior sanitizers
+#   make bench        run the benchmarks against sqlite (release flavor, BENCH_ARGS are passed through)
 #   make clean        remove our objects for the current FLAVOR, keep the dependencies
 #   make distclean    remove everything, dependencies included
 
@@ -32,10 +33,13 @@ SRC_DIR := $(BUILD_ROOT)/src
 DEPS_DIR := $(BUILD_DIR)/deps
 ABSL_TAG := 20260817.0
 GTEST_TAG := v1.18.0
+BENCH_TAG := v1.9.5
 ABSL_SRC := $(SRC_DIR)/abseil-cpp-$(ABSL_TAG)
 GTEST_SRC := $(SRC_DIR)/googletest-$(GTEST_TAG)
 ABSL_STAMP := $(DEPS_DIR)/.abseil-cpp-$(ABSL_TAG)
 GTEST_STAMP := $(DEPS_DIR)/.googletest-$(GTEST_TAG)
+BENCH_SRC := $(SRC_DIR)/benchmark-$(BENCH_TAG)
+BENCH_STAMP := $(DEPS_DIR)/.benchmark-$(BENCH_TAG)
 
 CMAKE_FLAGS := -G Ninja -Wno-dev \
   -DCMAKE_BUILD_TYPE= \
@@ -56,7 +60,9 @@ DEPS_PKG_CONFIG := PKG_CONFIG_LIBDIR=$(DEPS_DIR)/lib/pkgconfig pkg-config
 LIB_CFLAGS = $(shell $(DEPS_PKG_CONFIG) --cflags $(ABSL_PKGS))
 TEST_CFLAGS = $(shell $(DEPS_PKG_CONFIG) --cflags $(TEST_PKGS))
 TEST_LDLIBS = $(shell $(DEPS_PKG_CONFIG) --static --libs $(TEST_PKGS) $(ABSL_PKGS))
-# OpenSSL is a C library, the system one is fine.
+BENCH_CFLAGS = $(shell $(DEPS_PKG_CONFIG) --cflags benchmark) $(shell pkg-config --cflags sqlite3)
+BENCH_LDLIBS = $(shell $(DEPS_PKG_CONFIG) --static --libs benchmark $(ABSL_PKGS)) $(shell pkg-config --libs sqlite3)
+# OpenSSL and SQLite are C libraries, the system ones are fine.
 CRYPTO_LDLIBS := $(shell pkg-config --libs libcrypto)
 
 LIB_SRCS := mmap_file.cc idtree_table.cc idtree.cc storage.cc compaction.cc
@@ -64,8 +70,9 @@ TEST_SRCS := mmap_file_test.cc idtree_table_test.cc idtree_test.cc storage_test.
 
 LIB_OBJS := $(LIB_SRCS:%.cc=$(BUILD_DIR)/%.o)
 TESTS := $(TEST_SRCS:%.cc=$(BUILD_DIR)/%)
+BENCH := $(BUILD_DIR)/storage_bench
 
-.PHONY: all test asan deps clean distclean
+.PHONY: all test asan bench deps clean distclean
 .SECONDARY:
 
 all: $(LIB_OBJS) $(TESTS) | $(BUILD_LINK)
@@ -75,6 +82,14 @@ test: all
 
 asan:
 	$(MAKE) FLAVOR=asan test
+
+ifeq ($(FLAVOR),release)
+bench: $(BENCH) | $(BUILD_LINK)
+	$(BENCH) $(BENCH_ARGS)
+else
+bench:
+	$(MAKE) FLAVOR=release bench
+endif
 
 deps: $(ABSL_STAMP)
 
@@ -86,6 +101,12 @@ $(BUILD_DIR)/%_test.o: %_test.cc | $(ABSL_STAMP)
 
 $(BUILD_DIR)/%_test: $(BUILD_DIR)/%_test.o $(LIB_OBJS)
 	$(CXX) $(CXXFLAGS) $^ $(TEST_LDLIBS) $(CRYPTO_LDLIBS) -o $@
+
+$(BUILD_DIR)/storage_bench.o: storage_bench.cc | $(ABSL_STAMP) $(BENCH_STAMP)
+	$(CXX) $(CXXFLAGS) $(LIB_CFLAGS) $(BENCH_CFLAGS) -MMD -MP -c $< -o $@
+
+$(BENCH): $(BUILD_DIR)/storage_bench.o $(LIB_OBJS)
+	$(CXX) $(CXXFLAGS) $^ $(BENCH_LDLIBS) $(CRYPTO_LDLIBS) -o $@
 
 $(ABSL_SRC):
 	git clone -q -c advice.detachedHead=false --depth 1 --branch $(ABSL_TAG) \
@@ -102,6 +123,19 @@ $(GTEST_STAMP): | $(GTEST_SRC)
 	cmake --install $(DEPS_DIR)/build/googletest
 	touch $@
 
+$(BENCH_SRC):
+	git clone -q -c advice.detachedHead=false --depth 1 --branch $(BENCH_TAG) \
+	  https://github.com/google/benchmark.git $@
+
+# NDEBUG only for the library, it warns at runtime otherwise.
+$(BENCH_STAMP): | $(BENCH_SRC)
+	cmake -S $(BENCH_SRC) -B $(DEPS_DIR)/build/benchmark $(CMAKE_FLAGS) "-DCMAKE_CXX_FLAGS=$(OPT_FLAGS) -DNDEBUG" \
+	  -DBENCHMARK_ENABLE_TESTING=OFF -DBENCHMARK_ENABLE_GTEST_TESTS=OFF -DBENCHMARK_ENABLE_WERROR=OFF \
+	  -DBENCHMARK_INSTALL_DOCS=OFF
+	cmake --build $(DEPS_DIR)/build/benchmark
+	cmake --install $(DEPS_DIR)/build/benchmark
+	touch $@
+
 # abseil's test helpers (status matchers) need gtest.
 $(ABSL_STAMP): $(GTEST_STAMP) | $(ABSL_SRC)
 	cmake -S $(ABSL_SRC) -B $(DEPS_DIR)/build/abseil-cpp $(CMAKE_FLAGS) \
@@ -115,7 +149,7 @@ $(BUILD_LINK):
 	ln -sfn $(BUILD_ROOT) $@
 
 clean:
-	rm -f $(BUILD_DIR)/*.o $(BUILD_DIR)/*.d $(TESTS)
+	rm -f $(BUILD_DIR)/*.o $(BUILD_DIR)/*.d $(TESTS) $(BENCH)
 
 distclean:
 	rm -rf $(BUILD_ROOT) $(BUILD_LINK)
