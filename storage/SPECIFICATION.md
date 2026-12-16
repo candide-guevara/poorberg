@@ -14,7 +14,7 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 * `make bench` (release) runs `storage_bench.cc` (google benchmark): random reads and read-only scans of `RawStorage`
   vs a SQLite `blobs(id INTEGER PRIMARY KEY, data BLOB)` table, for the largest table of each IdTree layout.
   SQLite runs prepared statements inside one read transaction (the counterpart of `ReadScope`; autocommit costs
-  ~10x on point reads), with and without mmap. Data lives in /dev/shm.
+  ~10x on point reads) with mmap (like us, the default page cache is not a fair comparison). Data lives in /dev/shm.
 
 ## MmapHandle (`mmap_file.h`)
 

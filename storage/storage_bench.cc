@@ -1,8 +1,8 @@
 // Compares the random read and read-only scan performance of `RawStorage` against a SQLite table
 // `blobs(id INTEGER PRIMARY KEY, data BLOB)`.
 //
-// SQLite only runs statements prepared once (no query parsing in the measured loops), in two configurations:
-// the default page cache and mmap. All the files live in /dev/shm so we measure in-memory performance.
+// SQLite only runs statements prepared once (no query parsing in the measured loops) and reads through mmap
+// like `RawStorage` does. All the files live in /dev/shm so we measure in-memory performance.
 // Blobs are length prefixed and every benchmark consumes them (sums their payload bytes).
 // The same blobs are stored in SQLite, which reads the length from its own column instead of the prefix.
 
@@ -197,14 +197,12 @@ class Poorberg {
 
 class Sqlite {
  public:
-  static constexpr char kName[] = "sqlite";
+  static constexpr char kName[] = "sqlite_mmap";
 
-  explicit Sqlite(const Dataset& data, bool mmap = false) {
+  explicit Sqlite(const Dataset& data) {
     CHECK_EQ(sqlite3_open_v2(data.sqlite_path.c_str(), &db_, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nullptr),
              SQLITE_OK);
-    if (mmap) {
-      Exec(db_, absl::StrCat("PRAGMA mmap_size = ", std::filesystem::file_size(data.sqlite_path), ";").c_str());
-    }
+    Exec(db_, absl::StrCat("PRAGMA mmap_size = ", std::filesystem::file_size(data.sqlite_path), ";").c_str());
     get_ = Prepare(db_, "SELECT data FROM blobs WHERE id = ?1");
     scan_ = Prepare(db_, "SELECT data FROM blobs ORDER BY id");
   }
@@ -258,13 +256,6 @@ class Sqlite {
   sqlite3* db_ = nullptr;
   sqlite3_stmt* get_ = nullptr;
   sqlite3_stmt* scan_ = nullptr;
-};
-
-class SqliteMmap : public Sqlite {
- public:
-  static constexpr char kName[] = "sqlite_mmap";
-
-  explicit SqliteMmap(const Dataset& data) : Sqlite(data, /*mmap=*/true) {}
 };
 
 // Datasets and backends are created once (outside of the measurements) and shared by all the benchmarks.
@@ -343,14 +334,12 @@ int main(int argc, char** argv) {
   for (const Layout& layout : kLayouts) {
     Register<Poorberg>(layout);
     Register<Sqlite>(layout);
-    Register<SqliteMmap>(layout);
   }
   benchmark::RunSpecifiedBenchmarks();
   benchmark::Shutdown();
 
   Backends<Poorberg>().clear();
   Backends<Sqlite>().clear();
-  Backends<SqliteMmap>().clear();
   Datasets().clear();
   std::filesystem::remove_all(DataDir());
   return 0;
