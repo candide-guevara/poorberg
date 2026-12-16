@@ -68,8 +68,6 @@ absl::Status Compaction::Copy(RawStorage& dest) {
   std::vector<uint32_t> tree_ids;
   for (const auto& [name, id] : source_.tree_table_->TableNames()) tree_ids.push_back(id);
   std::ranges::sort(tree_ids);
-  // Trees without an overflow page are empty, their metadata is copied as-is.
-  std::erase_if(tree_ids, [this](uint32_t id) { return source_.tree_table_->Metadata(id).ovrflw_ptr == 0; });
   // All the trees are written before the blobs so that the nodes are packed together (many reads, few writes).
   for (uint32_t tree_id : tree_ids) ABSL_RETURN_IF_ERROR(CopyTree(tree_id, dest));
   MovedBlobs moved;
@@ -78,7 +76,7 @@ absl::Status Compaction::Copy(RawStorage& dest) {
 }
 
 absl::Status Compaction::CopyTree(uint32_t tree_id, RawStorage& dest) {
-  ABSL_ASSIGN_OR_RETURN(const IdTree tree, source_.Tree(tree_id));
+  ABSL_ASSIGN_OR_RETURN(const IdTreeReader tree, source_.Reader(tree_id));
   ABSL_ASSIGN_OR_RETURN(const IdTree::PositionIndependentIdTree compacted, tree.Compact());
   const std::vector<char>& buffer = compacted.buffer;
   ABSL_ASSIGN_OR_RETURN(const uint32_t at, dest.handle_.SafeWrite(buffer.data(), buffer.size(), IdTree::kBlockAlign));

@@ -32,6 +32,11 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 
 ## IdTree (`idtree.h`)
 
+* `IdTreeReaderTemplate` (`IdTreeReader`) holds the read operations (`Get`, `Scan`, `Compact`, `DebugString`) and
+  `Create`, which allocates the overflow page of a brand new tree (its only write). `IdTreeTemplate` (`IdTree`) adds
+  the modifying ones (`UnsafeScan`, `Add`, `Update`, `Remove`); it must not add data members: `IdTree::From` static
+  casts a reader. `CreateIdTrees` allocates the overflow pages before writing the table, so every tree in a table has
+  one (`RawStorage` panics otherwise) and its read paths never write.
 * Talks to storage only through the `IdTreeStorage` virtual interface (adapters should be `final`; release builds use LTO
   so the calls can be devirtualized).
 * Blocks have n level1 keys and n+1 leaf nodes (n*(n+1) entries). `levels` is 0 (overflow page only), 2, 3 or 4.

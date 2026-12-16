@@ -67,7 +67,7 @@ class BufferStorage final : public IdTreeStorage {
 template <size_t N, size_t OVF>
 class Ops {
  public:
-  using Tree = IdTreeTemplate<N, OVF>;
+  using Tree = IdTreeReaderTemplate<N, OVF>;
   static constexpr size_t kOvf = Tree::kOverflowEntries;
   static constexpr size_t kBlock = Tree::kBlockEntries;
   static constexpr size_t kChunks = N + 1;
@@ -484,8 +484,8 @@ class Ops {
 }  // namespace
 
 template <size_t N, size_t OVF>
-absl::StatusOr<IdTreeTemplate<N, OVF>> IdTreeTemplate<N, OVF>::Create(IdTreeMetadata& meta,
-                                                                    IdTreeStorage& storage) {
+absl::StatusOr<IdTreeReaderTemplate<N, OVF>> IdTreeReaderTemplate<N, OVF>::Create(IdTreeMetadata& meta,
+                                                                                IdTreeStorage& storage) {
   if (meta.levels != 0 && meta.levels != 2 && meta.levels != 3 && meta.levels != 4) {
     return absl::DataLossError(absl::StrCat("idtree ", meta.id, " has invalid levels ", int{meta.levels}));
   }
@@ -503,37 +503,37 @@ absl::StatusOr<IdTreeTemplate<N, OVF>> IdTreeTemplate<N, OVF>::Create(IdTreeMeta
   if (meta.levels != 0) {
     ABSL_RETURN_IF_ERROR(storage.Read(meta.node_ptr, kBlockLen).status());
   }
-  return IdTreeTemplate(meta, storage);
+  return IdTreeReaderTemplate(meta, storage);
 }
 
 template <size_t N, size_t OVF>
-uint32_t IdTreeTemplate<N, OVF>::Get(uint32_t id) const {
+uint32_t IdTreeReaderTemplate<N, OVF>::Get(uint32_t id) const {
   const uint32_t* val = Ops<N, OVF>(meta_, *storage_).Locate(id);
   return val != nullptr ? *val : 0;
 }
 
 template <size_t N, size_t OVF>
-void IdTreeTemplate<N, OVF>::Scan(Scanner scanner) const {
+void IdTreeReaderTemplate<N, OVF>::Scan(Scanner scanner) const {
   Ops<N, OVF>(meta_, *storage_).Scan(scanner);
 }
 
 template <size_t N, size_t OVF>
 void IdTreeTemplate<N, OVF>::UnsafeScan(WriteScanner scanner) const {
-  Ops<N, OVF>(meta_, *storage_).Scan(scanner);
+  Ops<N, OVF>(this->meta_, *this->storage_).Scan(scanner);
 }
 
 template <size_t N, size_t OVF>
 absl::StatusOr<uint32_t> IdTreeTemplate<N, OVF>::Add(uint32_t val) {
-  return Ops<N, OVF>(meta_, *storage_).Add(val);
+  return Ops<N, OVF>(this->meta_, *this->storage_).Add(val);
 }
 
 template <size_t N, size_t OVF>
 absl::Status IdTreeTemplate<N, OVF>::Update(uint32_t id, uint32_t new_val) {
   if (new_val == 0) return absl::InvalidArgumentError("idtree values must be strictly positive");
-  Ops<N, OVF> ops(meta_, *storage_);
+  Ops<N, OVF> ops(this->meta_, *this->storage_);
   uint32_t* val = ops.Locate(id);
   if (val == nullptr || *val == 0) {
-    return absl::NotFoundError(absl::StrCat("id ", id, " not found in idtree ", meta_.id));
+    return absl::NotFoundError(absl::StrCat("id ", id, " not found in idtree ", this->meta_.id));
   }
   *val = new_val;
   return absl::OkStatus();
@@ -541,22 +541,23 @@ absl::Status IdTreeTemplate<N, OVF>::Update(uint32_t id, uint32_t new_val) {
 
 template <size_t N, size_t OVF>
 absl::Status IdTreeTemplate<N, OVF>::Remove(uint32_t id) {
-  Ops<N, OVF> ops(meta_, *storage_);
+  Ops<N, OVF> ops(this->meta_, *this->storage_);
   uint32_t* val = ops.Locate(id);
   if (val == nullptr || *val == 0) {
-    return absl::NotFoundError(absl::StrCat("id ", id, " not found in idtree ", meta_.id));
+    return absl::NotFoundError(absl::StrCat("id ", id, " not found in idtree ", this->meta_.id));
   }
   if (!ops.RemoveFromOverflow(val)) *val = 0;
   return absl::OkStatus();
 }
 
 template <size_t N, size_t OVF>
-std::string IdTreeTemplate<N, OVF>::DebugString() const {
+std::string IdTreeReaderTemplate<N, OVF>::DebugString() const {
   return Ops<N, OVF>(meta_, *storage_).DebugString();
 }
 
 template <size_t N, size_t OVF>
-absl::StatusOr<typename IdTreeTemplate<N, OVF>::PositionIndependentIdTree> IdTreeTemplate<N, OVF>::Compact() const {
+absl::StatusOr<typename IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree>
+IdTreeReaderTemplate<N, OVF>::Compact() const {
   std::vector<std::pair<uint32_t, uint32_t>> entries;
   Ops<N, OVF>(meta_, *storage_).Scan([&](std::span<const uint32_t> ids, std::span<const uint32_t> vals) {
     for (size_t i = 0; i < ids.size(); ++i) {
@@ -582,8 +583,8 @@ absl::Status CheckDestination(uint32_t offset, size_t len, size_t align) {
 }  // namespace
 
 template <size_t N, size_t OVF>
-absl::Status IdTreeTemplate<N, OVF>::PositionIndependentIdTree::WriteMetadata(IdTreeMetadata& dest,
-                                                                             uint32_t offset) const {
+absl::Status IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree::WriteMetadata(IdTreeMetadata& dest,
+                                                                                   uint32_t offset) const {
   ABSL_RETURN_IF_ERROR(CheckDestination(offset, buffer.size(), kBlockAlign));
   dest.ovrflw_ptr = meta.ovrflw_ptr + offset;
   dest.node_ptr = meta.levels == 0 ? 0 : meta.node_ptr + offset;
@@ -594,7 +595,8 @@ absl::Status IdTreeTemplate<N, OVF>::PositionIndependentIdTree::WriteMetadata(Id
 }
 
 template <size_t N, size_t OVF>
-absl::Status IdTreeTemplate<N, OVF>::PositionIndependentIdTree::WriteData(char* start_buf, uint32_t offset) const {
+absl::Status IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree::WriteData(char* start_buf,
+                                                                               uint32_t offset) const {
   ABSL_RETURN_IF_ERROR(CheckDestination(offset, buffer.size(), kBlockAlign));
   if (reinterpret_cast<uintptr_t>(start_buf) % alignof(uint32_t) != 0) {
     return absl::InvalidArgumentError("destination buffer is not alligned");
@@ -604,7 +606,9 @@ absl::Status IdTreeTemplate<N, OVF>::PositionIndependentIdTree::WriteData(char* 
   return absl::OkStatus();
 }
 
+template class IdTreeReaderTemplate<32, 4096>;
 template class IdTreeTemplate<32, 4096>;
+template class IdTreeReaderTemplate<3, 8>;
 template class IdTreeTemplate<3, 8>;
 
 }  // namespace poorberg::storage

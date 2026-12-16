@@ -81,8 +81,10 @@ class IdTreeStorage {
 // * efficient space utilization since the tree only grows in small chunks.
 // * Ids are stored contiguously (in each chunk) for quicker look-ups.
 // * Values are stored contiguously (in each chunk) for quicker bulk scans.
+//
+// This class only holds the operations which do not modify the tree, see `IdTreeTemplate` for the rest.
 template<size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
-class IdTreeTemplate {
+class IdTreeReaderTemplate {
  public:
   static constexpr size_t kOverflowPageLen = OVERFLOW_LEN_T;
   static constexpr size_t kOverflowEntryLen = 2*sizeof(uint32_t);
@@ -97,10 +99,12 @@ class IdTreeTemplate {
   // Allignment of blocks and overflow pages (cache line).
   static constexpr size_t kBlockAlign = 64;
 
-  // Allocates the overflow page if `meta.ovrflw_ptr` is zero (only valid for a brand new tree).
+  // Allocates the overflow page if `meta.ovrflw_ptr` is zero (only valid for a brand new tree),
+  // this is the only write a reader may do.
   // Returns DATA_LOSS if `meta` is inconsistent.
   // `meta` and `storage` must outlive the returned object.
-  static absl::StatusOr<IdTreeTemplate> Create(IdTreeMetadata& meta, IdTreeStorage& storage);
+  // Use `IdTreeTemplate::From` on the result to modify the tree.
+  static absl::StatusOr<IdTreeReaderTemplate> Create(IdTreeMetadata& meta, IdTreeStorage& storage);
 
   // Generate code optmized for the number of levels of the tree.
   // Returns zero if the key was not found (or was removed).
@@ -108,12 +112,10 @@ class IdTreeTemplate {
   uint32_t Get(uint32_t id) const;
 
   using Scanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<const uint32_t> val)>;
-  using WriteScanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<uint32_t> val)>;
   // Scan the table in ascending order and call `scanner` with contiguous chunks of ids and values.
   // If `scanner` returns false then stop the scan.
   // `scanner` must ignore any id where corresponding value is zero.
   void Scan(Scanner scanner) const;
-  void UnsafeScan(WriteScanner scanner) const;
 
   // A self contained copy of an IdTree, it can be written anywhere in a file.
   struct PositionIndependentIdTree {
@@ -148,6 +150,31 @@ class IdTreeTemplate {
   // `next_id` is preserved so ids are never re-used.
   absl::StatusOr<PositionIndependentIdTree> Compact() const;
 
+  // Ascii graphic representation of the tree.
+  std::string DebugString() const;
+
+ private:
+  IdTreeReaderTemplate(IdTreeMetadata& meta, IdTreeStorage& storage) : meta_(meta), storage_(&storage) {}
+
+ protected:
+  // Higher layers must serialize calls to the modifying methods of `IdTreeTemplate` to avoid race conditions.
+  IdTreeMetadata& meta_;
+  IdTreeStorage* const storage_;
+};
+
+// The extended set of operations on an IdTree, which modify it.
+// It only groups the modifying methods for readability: it must not add data members nor override methods,
+// so any reader can be viewed as one with `From`.
+template<size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
+class IdTreeTemplate : public IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_T> {
+ public:
+  using Reader = IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_T>;
+  static IdTreeTemplate& From(Reader& reader) { return static_cast<IdTreeTemplate&>(reader); }
+
+  using WriteScanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<uint32_t> val)>;
+  // Same as `Scan` but the values can be overwritten.
+  void UnsafeScan(WriteScanner scanner) const;
+
   // Returns the id corresponding to the added `val`.
   //
   // TIP: we ALWAYS add ids monotonically increasing, this means that to optimize space
@@ -166,21 +193,14 @@ class IdTreeTemplate {
   // If the id is in the overflow page the entries after it are shifted,
   // which invalidates pointers to them (eg. spans from a `Scan`).
   absl::Status Remove(uint32_t id);
-
-  // Ascii graphic representation of the tree.
-  std::string DebugString() const;
- private:
-  IdTreeTemplate(IdTreeMetadata& meta, IdTreeStorage& storage) : meta_(meta), storage_(&storage) {}
-
-  // Higher layers must serialize calls to non-const methods to avoid race conditions.
-  IdTreeMetadata& meta_;
-  IdTreeStorage* const storage_;
 };
 
 // Only these combinations are allowed.
 // To enforce this, the implementation must go in the cpp file
 // which should explicitly instantiate ONLY the allowed combinations.
+using IdTreeReader = IdTreeReaderTemplate<32, 4096>;
 using IdTree = IdTreeTemplate<32, 4096>;
 using IdTreeForTest = IdTreeTemplate<3, 8>;
+static_assert(sizeof(IdTree) == sizeof(IdTreeReader), "IdTree must not add data members");
 
 }  // namespace poorberg::storage

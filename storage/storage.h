@@ -82,8 +82,9 @@ class RawStorage {
 
   explicit RawStorage(MmapHandle handle);
 
-  // Returns NOT_FOUND if the tree does not exist,
-  // FAILED_PRECONDITION if its overflow page was not allocated.
+  // Both return NOT_FOUND if the tree does not exist.
+  // Panics if its overflow page was not allocated (an invariant enforced by `CreateIdTrees`).
+  absl::StatusOr<IdTreeReader> Reader(uint32_t tree_id) const;
   absl::StatusOr<IdTree> Tree(uint32_t tree_id) const;
   // Reads the `MemoryIdTreeTable` blob, returns nullopt if the file has none yet.
   static absl::StatusOr<std::optional<IdTreeTable>> ReadTreeTable(const MmapHandle& handle);
@@ -102,16 +103,15 @@ class UnsafeRawStorage : public RawStorage {
  public:
   static UnsafeRawStorage& From(RawStorage& storage) { return static_cast<UnsafeRawStorage&>(storage); }
 
-  // Make sure to allocate `IdTreeMetadata.ovrflw_ptr` so that tables are fully created.
+  // Allocates `IdTreeMetadata.ovrflw_ptr` before writing the table so that every tree in the table has one.
   // If `new_file` is set, allocates the space needed for the `MemoryIdTreeTable` with
   // some extra space to add tables later if needed.
   // Return FAILED_PRECONDITION if there is not enough space to add all the tables
   // because the first blob is too small.
   // Return FAILED_PRECONDITION if `new_file` does not match whether the file has a `MemoryIdTreeTable`.
   // Same errors as `InitIdTreeTable` (new file) or `IdTreeTable::AddTable` otherwise,
-  // the table is unchanged on these errors.
-  // If allocating an overflow page fails the trees are added but unusable (FAILED_PRECONDITION)
-  // until `CreateIdTrees` is called again (even with no names).
+  // and the errors of the overflow pages allocation. On errors the table is unchanged, except for
+  // a new file which may be left with an empty table (it must be the first blob).
   absl::Status CreateIdTrees(const std::vector<std::string>& names, bool new_file);
   // Only removes the trees from the table: their nodes are left for `Compaction`.
   // Returns NOT_FOUND if any of the trees does not exist, the table is unchanged in that case.
@@ -123,8 +123,6 @@ class UnsafeRawStorage : public RawStorage {
  private:
   // Replaces the `MemoryIdTreeTable` blob in place and reads it back.
   absl::Status WriteTreeTable(const std::vector<char>& blob);
-  // Allocates the overflow pages of the trees which do not have one.
-  absl::Status AllocateOverflowPages();
 };
 static_assert(sizeof(UnsafeRawStorage) == sizeof(RawStorage), "UnsafeRawStorage must not add data members");
 

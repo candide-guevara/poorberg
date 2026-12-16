@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "absl/log/check.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/status_matchers.h"
 #include "absl/strings/str_cat.h"
 #include "gmock/gmock.h"
@@ -129,6 +130,13 @@ uint32_t ValueOf(uint32_t id) { return 1000 + id; }
 constexpr uint32_t kRemoveEvery = 5;
 constexpr uint32_t kUpdateEvery = 3;
 
+// Creates the reader and views it as the full tree.
+template <typename T>
+absl::StatusOr<T> CreateTree(IdTreeMetadata& meta, IdTreeStorage& storage) {
+  ABSL_ASSIGN_OR_RETURN(typename T::Reader reader, T::Reader::Create(meta, storage));
+  return T::From(reader);
+}
+
 IdTreeMetadata NewMetadata() {
   return IdTreeMetadata{.ovrflw_ptr = 0, .node_ptr = 0, .next_id = 1, .id = 7, .levels = 0, .flags = 0};
 }
@@ -141,7 +149,7 @@ class IdTreeTest : public ::testing::Test {
   }
 
   Tree CreateOrDie() {
-    absl::StatusOr<Tree> tree = Tree::Create(meta_, storage_);
+    absl::StatusOr<Tree> tree = CreateTree<Tree>(meta_, storage_);
     CHECK_OK(tree.status());
     return *tree;
   }
@@ -191,20 +199,20 @@ TEST_F(IdTreeTest, CreateAllocatesOverflowPage) {
 TEST_F(IdTreeTest, CreateRejectsInconsistentMetadata) {
   IdTreeMetadata meta = meta_;
   meta.levels = 1;
-  EXPECT_THAT(Tree::Create(meta, storage_), StatusIs(absl::StatusCode::kDataLoss));
+  EXPECT_THAT(CreateTree<Tree>(meta, storage_), StatusIs(absl::StatusCode::kDataLoss));
   meta = meta_;
   meta.next_id = 0;
-  EXPECT_THAT(Tree::Create(meta, storage_), StatusIs(absl::StatusCode::kDataLoss));
+  EXPECT_THAT(CreateTree<Tree>(meta, storage_), StatusIs(absl::StatusCode::kDataLoss));
   meta = meta_;
   meta.levels = 2;
-  EXPECT_THAT(Tree::Create(meta, storage_), StatusIs(absl::StatusCode::kDataLoss));
+  EXPECT_THAT(CreateTree<Tree>(meta, storage_), StatusIs(absl::StatusCode::kDataLoss));
   // A tree with entries must already have an overflow page.
   meta = meta_;
   meta.next_id = 2;
-  EXPECT_THAT(Tree::Create(meta, storage_), StatusIs(absl::StatusCode::kDataLoss));
+  EXPECT_THAT(CreateTree<Tree>(meta, storage_), StatusIs(absl::StatusCode::kDataLoss));
   meta = meta_;
   meta.ovrflw_ptr = L::StorageLen();
-  EXPECT_THAT(Tree::Create(meta, storage_), StatusIs(absl::StatusCode::kOutOfRange));
+  EXPECT_THAT(CreateTree<Tree>(meta, storage_), StatusIs(absl::StatusCode::kOutOfRange));
 }
 
 TEST_F(IdTreeTest, AddThroughAllLevels) {
@@ -444,7 +452,7 @@ TEST_F(IdTreeTest, CompactAtEverySize) {
     EXPECT_EQ(dest.id, kDestId);
     EXPECT_EQ(dest.levels, L::CompactedLevels(live));
     EXPECT_EQ(dest.next_id, meta_.next_id);
-    absl::StatusOr<Tree> copy = Tree::Create(dest, storage_);
+    absl::StatusOr<Tree> copy = CreateTree<Tree>(dest, storage_);
     ASSERT_THAT(copy, IsOk());
     for (uint32_t id = 0; id <= entries + 1; ++id) ASSERT_EQ(copy->Get(id), tree.Get(id)) << "id " << id;
 
@@ -470,7 +478,7 @@ TEST_F(IdTreeTest, CompactKeepsOverflowWhenTreeIsFull) {
   absl::StatusOr<Tree::PositionIndependentIdTree> pit = tree.Compact();
   ASSERT_THAT(pit, IsOk());
   IdTreeMetadata dest = Place<Tree>(storage_, *pit);
-  absl::StatusOr<Tree> copy = Tree::Create(dest, storage_);
+  absl::StatusOr<Tree> copy = CreateTree<Tree>(dest, storage_);
   ASSERT_THAT(copy, IsOk());
   EXPECT_EQ(dest.levels, 4);
   ExpectContent(*copy, kMax);
@@ -483,7 +491,7 @@ TEST_F(IdTreeTest, CompactIsIdempotent) {
   absl::StatusOr<Tree::PositionIndependentIdTree> pit = tree.Compact();
   ASSERT_THAT(pit, IsOk());
   IdTreeMetadata dest = Place<Tree>(storage_, *pit);
-  absl::StatusOr<Tree> copy = Tree::Create(dest, storage_);
+  absl::StatusOr<Tree> copy = CreateTree<Tree>(dest, storage_);
   ASSERT_THAT(copy, IsOk());
 
   absl::StatusOr<Tree::PositionIndependentIdTree> again = copy->Compact();
@@ -518,7 +526,7 @@ TEST(IdTreeFullSizeTest, Compact) {
   using FullL = Layout<IdTree>;
   FakeStorage storage(FullL::StorageLen());
   IdTreeMetadata meta = NewMetadata();
-  absl::StatusOr<IdTree> tree = IdTree::Create(meta, storage);
+  absl::StatusOr<IdTree> tree = CreateTree<IdTree>(meta, storage);
   ASSERT_THAT(tree, IsOk());
   const size_t entries = FullL::kFirstLazySubtree;
   for (uint32_t id = 1; id <= entries; ++id) ASSERT_THAT(tree->Add(ValueOf(id)), IsOk());
@@ -529,7 +537,7 @@ TEST(IdTreeFullSizeTest, Compact) {
   EXPECT_EQ(pit->buffer.size(), FullL::CompactedLen(live));
   IdTreeMetadata dest = Place<IdTree>(storage, *pit);
   EXPECT_EQ(dest.levels, FullL::CompactedLevels(live));
-  absl::StatusOr<IdTree> copy = IdTree::Create(dest, storage);
+  absl::StatusOr<IdTree> copy = CreateTree<IdTree>(dest, storage);
   ASSERT_THAT(copy, IsOk());
   for (uint32_t id = 0; id <= entries + 1; ++id) ASSERT_EQ(copy->Get(id), tree->Get(id)) << "id " << id;
 }
@@ -538,7 +546,7 @@ TEST(IdTreeFullSizeTest, RemoveFromOverflowShiftsEntries) {
   using FullL = Layout<IdTree>;
   FakeStorage storage(FullL::StorageLen());
   IdTreeMetadata meta = NewMetadata();
-  absl::StatusOr<IdTree> tree = IdTree::Create(meta, storage);
+  absl::StatusOr<IdTree> tree = CreateTree<IdTree>(meta, storage);
   ASSERT_THAT(tree, IsOk());
   // A full overflow page, no tree yet.
   const uint32_t entries = FullL::kTo2 - 1;
@@ -578,7 +586,7 @@ TEST(IdTreeFullSizeTest, FillsToMaxEntries) {
   using FullL = Layout<IdTree>;
   FakeStorage storage(FullL::StorageLen());
   IdTreeMetadata meta = NewMetadata();
-  absl::StatusOr<IdTree> tree = IdTree::Create(meta, storage);
+  absl::StatusOr<IdTree> tree = CreateTree<IdTree>(meta, storage);
   ASSERT_THAT(tree, IsOk());
 
   std::vector<std::pair<uint32_t, int>> transitions;
