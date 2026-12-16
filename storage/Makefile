@@ -12,6 +12,8 @@ FLAVOR ?= release
 ifeq ($(FLAVOR),release)
   CXX := g++
   OPT_FLAGS := -O2 -g
+  # Only for our code: lets the compiler devirtualize the storage interfaces.
+  LTO_FLAGS := -flto=auto
 else ifeq ($(FLAVOR),asan)
   # GCC rejects some abseil constexpr code under -fsanitize=undefined.
   CXX := clang++
@@ -20,7 +22,7 @@ else
   $(error unknown FLAVOR '$(FLAVOR)', expected release or asan)
 endif
 
-CXXFLAGS := -std=c++20 $(OPT_FLAGS) -Wall -Wextra -Werror
+CXXFLAGS := -std=c++20 $(OPT_FLAGS) $(LTO_FLAGS) -Wall -Wextra -Werror
 BUILD_DIR := $(BUILD_ROOT)/$(FLAVOR)
 
 # Third party libraries are built from source with the same compiler and flags as our code
@@ -57,8 +59,8 @@ TEST_LDLIBS = $(shell $(DEPS_PKG_CONFIG) --static --libs $(TEST_PKGS) $(ABSL_PKG
 # OpenSSL is a C library, the system one is fine.
 CRYPTO_LDLIBS := $(shell pkg-config --libs libcrypto)
 
-LIB_SRCS := mmap_file.cc idtree_table.cc
-TEST_SRCS := mmap_file_test.cc idtree_table_test.cc
+LIB_SRCS := mmap_file.cc idtree_table.cc idtree.cc
+TEST_SRCS := mmap_file_test.cc idtree_table_test.cc idtree_test.cc
 
 LIB_OBJS := $(LIB_SRCS:%.cc=$(BUILD_DIR)/%.o)
 TESTS := $(TEST_SRCS:%.cc=$(BUILD_DIR)/%)

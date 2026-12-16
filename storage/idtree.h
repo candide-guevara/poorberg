@@ -1,6 +1,30 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "absl/functional/function_ref.h"
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "idtree_table.h"
+
 namespace poorberg::storage {
+
+// Isolates the IdTree implementation from the storage layer.
+// Implementations should be `final` so that LTO has a chance to devirtualize the calls.
+class IdTreeStorage {
+ public:
+  virtual ~IdTreeStorage() = default;
+  // Returns a pointer to `len` bytes starting at offset `at`.
+  virtual absl::StatusOr<char*> Read(size_t at, size_t len) const = 0;
+  // Writes `buf`, may add padding to make sure the buffer is written to the specified allignment.
+  // Returns the start offset at which the blob was written, it is never 0.
+  // Existing pointers returned by `Read` must remain valid.
+  virtual absl::StatusOr<uint32_t> Write(const char* buf, size_t len, size_t align) = 0;
+};
 
 // An IdTree uses different structures depending on its size and fullness.
 // Objects of this class are full value types.
@@ -10,11 +34,12 @@ namespace poorberg::storage {
 // If entries <= (kOverflowPageLen/kOverflowEntryLen) then this is just an array of ordered elements.
 // The overflow page is split half/half between keys and values.
 // Example: (I1, I2, ...In, V1, V2, ...Vn)
+// `IdTreeMetadata.levels` is 0 in this case.
 //
 // If entries == (1+kOverflowPageLen/kOverflowEntryLen) then the overflow page will be emptied
-// and the values will be stored in a 2 level b+tree which can hold up to kNodeEntries**2 ids.
-// The 2-level tree will be stored in a contiguous block of kNodeEntries*sizeof(uint32_t) + kOverflowEntryLen*(1+kNodeEntries**2) bytes.
-// Here is the memory layout: level1 (In+1, ...In**2),
+// and the values will be stored in a 2 level b+tree which can hold up to kNodeEntries*(kNodeEntries+1) ids.
+// The 2-level tree will be stored in a contiguous block of kBlockLen bytes.
+// Here is the memory layout: level1 (In+1, I2n+1, ...In**2+1),
 //                            level2 (I1, ...In), ...(In**2+1, ...In**2+n)
 //                            values (V1 ...Vn**2+n)
 // (make sure the contiguous block is alligned to the cache line size).
@@ -30,6 +55,9 @@ namespace poorberg::storage {
 //   level3 (Ij+1, ...Ij+n), ...(Ij+n**2+1, ...Ij+n**2+n)
 //   values (Vj+1 ...Vj+n**2+n)
 // (make sure the contiguous block is alligned to the cache line size).
+// The former 2 level block becomes the first chunk, a new top block holds level1 and level2.
+// The chunks are allocated lazily, their offsets are stored in the (otherwise unused) values of the top block:
+// the j-th value points to the chunk under the j-th level2 node.
 //
 // If the 3 level tree is full then use the overflow page to add new elements.
 // An id lookup will first try the 2 level tree, if nothing is found then try the overflow page.
@@ -43,6 +71,9 @@ namespace poorberg::storage {
 // be re-used for the second subtrees (they have the same size).
 // Note3: Pointers to the second subtrees use uint32_t since they represent an offset from the start of `MmapHandle`.
 //
+// Invariant: entries are packed in ascending id order, every node is full except the last one.
+// Removed ids keep their slot with a zero value.
+//
 // What do all this complexity buys us?
 // * Memory and file layout are equal.
 // * additions of a few elements are 0(1) since they use the overflow page.
@@ -52,35 +83,40 @@ namespace poorberg::storage {
 template<size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
 class IdTreeTemplate {
  public:
-  constexpr size_t kOverflowPageLen = OVERFLOW_LEN_T;
-  constexpr size_t kOverflowEntryLen = 2*sizeof(uint32_t);
-  constexpr size_t kNodeEntries = NODE_ENTRIES_T;
-  constexpr size_t kMaxLevels = 4
-  constexpr size_t kMaxEntries = kNodeEntries ** kMaxLevels;
+  static constexpr size_t kOverflowPageLen = OVERFLOW_LEN_T;
+  static constexpr size_t kOverflowEntryLen = 2*sizeof(uint32_t);
+  static constexpr size_t kOverflowEntries = kOverflowPageLen / kOverflowEntryLen;
+  static constexpr size_t kNodeEntries = NODE_ENTRIES_T;
+  // Number of entries in the leaves of a 2 level block.
+  static constexpr size_t kBlockEntries = kNodeEntries * (kNodeEntries + 1);
+  static constexpr size_t kBlockLen = sizeof(uint32_t) * (kNodeEntries + 2 * kBlockEntries);
+  static constexpr size_t kMaxLevels = 4;
+  static constexpr size_t kMaxEntries = kBlockEntries * kBlockEntries + kOverflowEntries;
 
-  using ReadF = absl::StatusOr<char*> (*)(size_t at, size_t len);
-  // Writes `buf`, may add padding to make sure the buffer is written to the specified allignment.
-  // Returns the start offset at which the blob was written.
-  using WriteF = absl::StatusOr<uint32_t> (*)(char* buf, size_t len, size_t align);
-  static absl::StatusOr<IdTreeTemplate> Create(IdTreeMetadata& meta, ReadF readf, WriteF writef);
+  // Allocates the overflow page if `meta.ovrflw_ptr` is zero (only valid for a brand new tree).
+  // Returns DATA_LOSS if `meta` is inconsistent.
+  // `meta` and `storage` must outlive the returned object.
+  static absl::StatusOr<IdTreeTemplate> Create(IdTreeMetadata& meta, IdTreeStorage& storage);
 
   // Generate code optmized for the number of levels of the tree.
-  // Returns zero if the key was not found.
+  // Returns zero if the key was not found (or was removed).
+  // Panics if the storage cannot be read (corrupted metadata).
   uint32_t Get(uint32_t id) const;
 
-  using Scanner = bool (*)(std::span<const uint32_t> id, std::span<const uint32_t> val);
-  using WriteScanner = bool (*)(std::span<const uint32_t> id, std::span<uint32_t> val);
+  using Scanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<const uint32_t> val)>;
+  using WriteScanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<uint32_t> val)>;
   // Scan the table in ascending order and call `scanner` with contiguous chunks of ids and values.
   // If `scanner` returns false then stop the scan.
   // `scanner` must ignore any id where corresponding value is zero.
   void Scan(Scanner scanner) const;
   void UnsafeScan(WriteScanner scanner) const;
 
+  // TODO: implemented in a follow-up change.
   struct PositionIndependentIdTree {
-    IdTreeMetadata meta; 
+    IdTreeMetadata meta;
     // This buffer contains the overflow page followed by all the chunks needed to hold the
     // nodes of the tree.
-    std::vector<char*> buffer;
+    std::vector<char> buffer;
     // When the IdTree contains more than 2 levels, each element in this vector
     // is an offset from `buffer` where the current value must be added with the IdTree destination.
     std::vector<uint32_t> rewrite_table;
@@ -104,10 +140,12 @@ class IdTreeTemplate {
   // TIP: we ALWAYS add ids monotonically increasing, this means that to optimize space
   //      utilization splits must be chosen wisely.
   //
-  // PREREQUISITE: val > 0.
+  // PREREQUISITE: val > 0 (INVALID_ARGUMENT otherwise).
+  // Returns RESOURCE_EXHAUSTED if the tree holds `kMaxEntries`.
+  // If an error is returned the tree is unchanged.
   absl::StatusOr<uint32_t> Add(uint32_t val);
 
-  // Returns NOT_FOUND if the id was not there.
+  // Returns NOT_FOUND if the id was not there (or was removed).
   // Otherwise overwrite the value corresponding to `id` with new_val.
   absl::Status Update(uint32_t id, uint32_t new_val);
   absl::Status Remove(uint32_t id) { return Update(id, 0); }
@@ -115,10 +153,11 @@ class IdTreeTemplate {
   // Ascii graphic representation of the tree.
   std::string DebugString() const;
  private:
+  IdTreeTemplate(IdTreeMetadata& meta, IdTreeStorage& storage) : meta_(meta), storage_(&storage) {}
+
   // Higher layers must serialize calls to non-const methods to avoid race conditions.
   IdTreeMetadata& meta_;
-  const ReadF read_f_;
-  const WriteF write_f_;
+  IdTreeStorage* const storage_;
 };
 
 // Only these combinations are allowed.
@@ -127,5 +166,4 @@ class IdTreeTemplate {
 using IdTree = IdTreeTemplate<32, 4096>;
 using IdTreeForTest = IdTreeTemplate<3, 8>;
 
-}
-
+}  // namespace poorberg::storage

@@ -25,3 +25,14 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 * Trees are addressed by the stable `IdTreeMetadata.id` (uint16, > 0); unknown ids panic.
 * `AddTable`/`DelTable`/`InitIdTreeTable` return a fresh blob of the same size; callers write it and re-read the table.
   New ids are `max + 1`, so ids of deleted tables may be re-used.
+
+## IdTree (`idtree.h`)
+
+* Talks to storage only through the `IdTreeStorage` virtual interface (adapters should be `final`; release builds use LTO
+  so the calls can be devirtualized).
+* Blocks have n level1 keys and n+1 leaf nodes (n*(n+1) entries). `levels` is 0 (overflow page only), 2, 3 or 4.
+  3 levels: top block values point to lazily allocated chunks. 4 levels: chunks are reused as 2-level subtrees and the
+  old 3-level top block becomes garbage (left for compaction).
+* Entries are packed in ascending id order; removed ids keep their slot with value 0 (`Update` on them is NOT_FOUND).
+* `Add` builds new blocks off-line and only switches `IdTreeMetadata` once all writes succeeded: on error the tree is unchanged.
+* `Compact` / `PositionIndependentIdTree` are not implemented yet.
