@@ -30,7 +30,8 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 * A non-owning view over the `MemoryIdTreeTable` blob; it does not depend on `MmapHandle` (higher layers locate and write the blob).
 * Trees are addressed by the stable `IdTreeMetadata.id` (uint16, > 0); unknown ids panic.
 * `AddTable`/`DelTable`/`InitIdTreeTable` return a fresh blob of the same size; callers write it and re-read the table.
-  New ids are `max + 1`, so ids of deleted tables may be re-used.
+* **Invariant: tree ids are stable.** A tree keeps its id across any number of table additions, removals and
+  compactions, and the id of a deleted tree is never given to another one.
 
 ## IdTree (`idtree.h`)
 

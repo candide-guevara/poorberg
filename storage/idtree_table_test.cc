@@ -53,13 +53,16 @@ TEST(InitIdTreeTableTest, EmptyTable) {
   EXPECT_EQ(blob.size(), kLen);
   EXPECT_EQ(Header(blob).total_blob_len, kLen);
   EXPECT_EQ(Header(blob).entries, 0u);
+  EXPECT_EQ(Header(blob).next_tree_id, 1u);
   IdTreeTable table = ReadOrDie(blob);
   EXPECT_TRUE(table.TableNames().empty());
 }
 
 TEST(InitIdTreeTableTest, AssignsIdsInOrder) {
-  std::vector<char> blob = InitOrDie({"prices", "funds", "corp_actions"}, 2 * kLen);
+  const std::vector<std::string> names = {"prices", "funds", "corp_actions"};
+  std::vector<char> blob = InitOrDie(names, 2 * kLen);
   EXPECT_EQ(blob.size(), 2 * kLen);
+  EXPECT_EQ(Header(blob).next_tree_id, names.size() + 1);
   IdTreeTable table = ReadOrDie(blob);
   EXPECT_THAT(table.TableNames(),
               UnorderedElementsAre(Pair("prices", 1), Pair("funds", 2), Pair("corp_actions", 3)));
@@ -94,7 +97,7 @@ TEST(InitIdTreeTableTest, InvalidNames) {
 }
 
 TEST(InitIdTreeTableTest, DoesNotFit) {
-  // 8 + 16*n + 2*n bytes for single char names.
+  // sizeof(MemoryIdTreeTable) + (sizeof(IdTreeMetadata) + len(name) + 1) * n bytes.
   std::vector<std::string> names;
   for (int i = 0; i < 227; ++i) names.push_back(std::string(1, 'A' + i % 26) + std::to_string(i));
   EXPECT_THAT(InitIdTreeTable(kLen, names), StatusIs(absl::StatusCode::kFailedPrecondition));
@@ -156,16 +159,23 @@ TEST(IdTreeTableTest, AddTableUntilFull) {
     blob = std::move(*next);
     ++added;
   }
-  // 8 + 16*n + (len("tN")+1)*n <= 4096
+  // sizeof(MemoryIdTreeTable) + (sizeof(IdTreeMetadata) + len("tN") + 1) * n <= kLen
   EXPECT_GT(added, 190);
   EXPECT_EQ(ReadOrDie(blob).TableNames().size(), static_cast<size_t>(added));
 }
 
 TEST(IdTreeTableTest, AddTableRunsOutOfIds) {
   std::vector<char> blob = InitOrDie({"a"});
-  RawMetadata(blob, 0).id = 65535;
-  IdTreeTable table = ReadOrDie(blob);
-  EXPECT_THAT(table.AddTable("b"), StatusIs(absl::StatusCode::kResourceExhausted));
+  Header(blob).next_tree_id = MemoryIdTreeTable::kMaxTreeId;
+  absl::StatusOr<std::vector<char>> added = ReadOrDie(blob).AddTable("b");
+  ASSERT_THAT(added, IsOk());
+  EXPECT_EQ(ReadOrDie(*added).TableNames().at("b"), MemoryIdTreeTable::kMaxTreeId);
+  EXPECT_THAT(ReadOrDie(*added).AddTable("c"), StatusIs(absl::StatusCode::kResourceExhausted));
+
+  // Deleting a table does not give its id back.
+  absl::StatusOr<std::vector<char>> deleted = ReadOrDie(*added).DelTable("b");
+  ASSERT_THAT(deleted, IsOk());
+  EXPECT_THAT(ReadOrDie(*deleted).AddTable("c"), StatusIs(absl::StatusCode::kResourceExhausted));
 }
 
 TEST(IdTreeTableTest, DelTableKeepsOtherIds) {
@@ -185,10 +195,27 @@ TEST(IdTreeTableTest, DelTableKeepsOtherIds) {
   // Slack left by the removed entry is zeroed.
   for (size_t i = NamesEnd(*deleted); i < deleted->size(); ++i) ASSERT_EQ((*deleted)[i], 0) << i;
 
-  // Next id is max + 1 even with a gap.
-  absl::StatusOr<std::vector<char>> added = new_table.AddTable("d");
-  ASSERT_THAT(added, IsOk());
-  EXPECT_EQ(ReadOrDie(*added).TableNames().at("d"), 4u);
+  EXPECT_EQ(Header(*deleted).next_tree_id, Header(blob).next_tree_id);
+}
+
+TEST(IdTreeTableTest, DeletedIdsAreNeverReused) {
+  std::vector<char> blob = InitOrDie({"a", "b"});
+  uint32_t next = Header(blob).next_tree_id;
+
+  // Deleting the table with the largest id must not make it available again.
+  blob = *ReadOrDie(blob).DelTable("b");
+  blob = *ReadOrDie(blob).AddTable("c");
+  EXPECT_THAT(ReadOrDie(blob).TableNames(), UnorderedElementsAre(Pair("a", 1), Pair("c", next)));
+  ++next;
+
+  // Nor deleting every table.
+  blob = *ReadOrDie(blob).DelTable("a");
+  blob = *ReadOrDie(blob).DelTable("c");
+  EXPECT_EQ(Header(blob).entries, 0u);
+  EXPECT_EQ(Header(blob).next_tree_id, next);
+  blob = *ReadOrDie(blob).AddTable("a");
+  EXPECT_THAT(ReadOrDie(blob).TableNames(), UnorderedElementsAre(Pair("a", next)));
+  EXPECT_EQ(Header(blob).next_tree_id, next + 1);
 }
 
 TEST(IdTreeTableTest, DelTableNotFound) {
@@ -223,6 +250,7 @@ TEST(ReadIdTreeTableFromTest, MissingNames) {
   // The second name would be the empty string in the zeroed slack.
   Header(blob).entries = 2;
   RawMetadata(blob, 1).id = 2;
+  Header(blob).next_tree_id = 3;
   EXPECT_THAT(ReadIdTreeTableFrom(blob.data()), StatusIs(absl::StatusCode::kDataLoss));
 }
 
@@ -238,6 +266,20 @@ TEST(ReadIdTreeTableFromTest, BadIds) {
   EXPECT_THAT(ReadIdTreeTableFrom(blob.data()), StatusIs(absl::StatusCode::kDataLoss));
   RawMetadata(blob, 1).id = 1;
   EXPECT_THAT(ReadIdTreeTableFrom(blob.data()), StatusIs(absl::StatusCode::kDataLoss));
+  // Ids must be below `next_tree_id`.
+  RawMetadata(blob, 1).id = Header(blob).next_tree_id;
+  EXPECT_THAT(ReadIdTreeTableFrom(blob.data()), StatusIs(absl::StatusCode::kDataLoss));
+}
+
+TEST(ReadIdTreeTableFromTest, BadNextTreeId) {
+  std::vector<char> blob = InitOrDie({});
+  Header(blob).next_tree_id = 0;
+  EXPECT_THAT(ReadIdTreeTableFrom(blob.data()), StatusIs(absl::StatusCode::kDataLoss));
+  Header(blob).next_tree_id = MemoryIdTreeTable::kMaxTreeId + 2;
+  EXPECT_THAT(ReadIdTreeTableFrom(blob.data()), StatusIs(absl::StatusCode::kDataLoss));
+  // All the ids have been used.
+  Header(blob).next_tree_id = MemoryIdTreeTable::kMaxTreeId + 1;
+  EXPECT_THAT(ReadIdTreeTableFrom(blob.data()), IsOk());
 }
 
 TEST(ReadIdTreeTableFromTest, DuplicateNames) {

@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -17,6 +19,8 @@ namespace {
 using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
 using ::absl_testing::StatusIs;
+using ::testing::UnorderedElementsAre;
+using ::testing::Pair;
 using ::testing::IsEmpty;
 
 const std::string kPrices = "prices";
@@ -25,6 +29,30 @@ const std::string kQuotes = "quotes";
 const std::string kFirstBlob = "first blob";
 const std::string kSecondBlob = "second blob";
 constexpr uint32_t kRemoveEvery = 5;
+
+// The tree ids stored in the closed file at `path`.
+struct TreeIds {
+  std::map<std::string, uint32_t> ids;
+  uint32_t next = 0;
+  bool operator==(const TreeIds&) const = default;
+};
+
+TreeIds ReadTreeIds(const std::string& path) {
+  // The `MemoryIdTreeTable` is the first blob of the file, right after the `MmapFileHeader`.
+  std::ifstream file(path, std::ios::binary);
+  MemoryIdTreeTable header;
+  file.seekg(sizeof(MmapFileHeader));
+  file.read(reinterpret_cast<char*>(&header), sizeof(header));
+  std::vector<char> blob(header.total_blob_len);
+  file.seekg(sizeof(MmapFileHeader));
+  file.read(blob.data(), blob.size());
+  CHECK(file) << "cannot read the idtree table of " << path;
+  absl::StatusOr<IdTreeTable> table = ReadIdTreeTableFrom(blob.data());
+  CHECK_OK(table.status());
+  TreeIds result{.ids = {}, .next = header.next_tree_id};
+  for (const auto& [name, id] : table->TableNames()) result.ids.emplace(name, id);
+  return result;
+}
 
 class StorageTest : public ::testing::Test {
  protected:
@@ -199,6 +227,29 @@ TEST_F(StorageTest, DeletesTrees) {
   MmapHandle::Scope scope = storage.WriteScope(false);
   EXPECT_THAT(storage.GetByName(kPrices), StatusIs(absl::StatusCode::kNotFound));
   EXPECT_EQ(Read(storage, TreeOf(storage, kTrades), id, kSecondBlob.size()), kSecondBlob);
+}
+
+TEST_F(StorageTest, TreeIdsAreStable) {
+  {
+    RawStorage raw = CreateOrDie({kPrices, kTrades});
+    UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
+    MmapHandle::Scope scope = storage.WriteScope(false);
+    ASSERT_THAT(storage.DeleteIdTrees({kTrades}), IsOk());
+  }
+  const TreeIds created = ReadTreeIds(path_);
+  EXPECT_THAT(created.ids, UnorderedElementsAre(Pair(kPrices, 1)));
+  {
+    // The id of the deleted tree, the largest one, is not re-used, even after a reopen.
+    RawStorage raw = OpenOrDie();
+    UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
+    MmapHandle::Scope scope = storage.WriteScope(false);
+    ASSERT_THAT(storage.CreateIdTrees({kQuotes}, false), IsOk());
+    ASSERT_THAT(storage.DeleteIdTrees({kPrices, kQuotes}), IsOk());
+    ASSERT_THAT(storage.CreateIdTrees({kTrades}, false), IsOk());
+  }
+  const TreeIds recreated = ReadTreeIds(path_);
+  EXPECT_THAT(recreated.ids, UnorderedElementsAre(Pair(kTrades, created.next + 1)));
+  EXPECT_EQ(recreated.next, created.next + 2);
 }
 
 TEST_F(StorageTest, ScansGrownTreeWithRemovedIds) {

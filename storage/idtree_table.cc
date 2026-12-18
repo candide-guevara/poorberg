@@ -13,7 +13,7 @@ namespace poorberg::storage {
 namespace {
 
 constexpr size_t kTableHeaderLen = sizeof(MemoryIdTreeTable);
-constexpr uint32_t kMaxTreeId = std::numeric_limits<uint16_t>::max();
+constexpr uint32_t kMaxTreeId = MemoryIdTreeTable::kMaxTreeId;
 
 absl::Status ValidateName(absl::string_view name) {
   if (name.empty() || name.find('\0') != absl::string_view::npos) {
@@ -24,7 +24,7 @@ absl::Status ValidateName(absl::string_view name) {
 
 // Serializes a `MemoryIdTreeTable` of `total_len` bytes.
 // `metas` and `names` must have the same size.
-absl::StatusOr<std::vector<char>> BuildBlob(uint32_t total_len,
+absl::StatusOr<std::vector<char>> BuildBlob(uint32_t total_len, uint32_t next_tree_id,
                                             const std::vector<IdTreeMetadata>& metas,
                                             const std::vector<absl::string_view>& names) {
   size_t needed = kTableHeaderLen + metas.size() * sizeof(IdTreeMetadata);
@@ -36,7 +36,8 @@ absl::StatusOr<std::vector<char>> BuildBlob(uint32_t total_len,
 
   std::vector<char> blob(total_len, 0);
   const MemoryIdTreeTable header{.total_blob_len = total_len,
-                                 .entries = static_cast<uint32_t>(metas.size())};
+                                 .entries = static_cast<uint32_t>(metas.size()),
+                                 .next_tree_id = next_tree_id};
   std::memcpy(blob.data(), &header, sizeof(header));
   char* cursor = blob.data() + kTableHeaderLen;
   std::copy(metas.begin(), metas.end(), reinterpret_cast<IdTreeMetadata*>(cursor));
@@ -79,17 +80,16 @@ absl::StatusOr<std::vector<char>> IdTreeTable::AddTable(absl::string_view name) 
   if (table_names_.contains(name)) {
     return absl::AlreadyExistsError(absl::StrCat("table '", name, "' already exists"));
   }
-  uint32_t max_id = 0;
-  for (const IdTreeMetadata& meta : metadata_view_) max_id = std::max<uint32_t>(max_id, meta.id);
-  if (max_id >= kMaxTreeId) {
+  const uint32_t id = metadata_blob_->next_tree_id;
+  if (id > kMaxTreeId) {
     return absl::ResourceExhaustedError(absl::StrCat("no idtree id left to add '", name, "'"));
   }
 
   std::vector<IdTreeMetadata> metas(metadata_view_.begin(), metadata_view_.end());
   std::vector<absl::string_view> names = names_;
-  metas.push_back(NewMetadata(max_id + 1));
+  metas.push_back(NewMetadata(id));
   names.push_back(name);
-  return BuildBlob(metadata_blob_->total_blob_len, metas, names);
+  return BuildBlob(metadata_blob_->total_blob_len, id + 1, metas, names);
 }
 
 absl::StatusOr<std::vector<char>> IdTreeTable::DelTable(absl::string_view name) const {
@@ -105,7 +105,7 @@ absl::StatusOr<std::vector<char>> IdTreeTable::DelTable(absl::string_view name) 
     metas.push_back(metadata_view_[i]);
     names.push_back(names_[i]);
   }
-  return BuildBlob(metadata_blob_->total_blob_len, metas, names);
+  return BuildBlob(metadata_blob_->total_blob_len, metadata_blob_->next_tree_id, metas, names);
 }
 
 absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf) {
@@ -116,8 +116,12 @@ absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf) {
   table.metadata_blob_ = reinterpret_cast<MemoryIdTreeTable*>(buf);
   const uint32_t total_len = table.metadata_blob_->total_blob_len;
   const uint32_t entries = table.metadata_blob_->entries;
+  const uint32_t next_tree_id = table.metadata_blob_->next_tree_id;
   if (total_len == 0 || total_len % MemoryIdTreeTable::kMinSize != 0) {
     return absl::DataLossError(absl::StrCat("invalid idtree table length ", total_len));
+  }
+  if (next_tree_id == 0 || next_tree_id > kMaxTreeId + 1) {
+    return absl::DataLossError(absl::StrCat("invalid next idtree id ", next_tree_id));
   }
   const size_t names_start = kTableHeaderLen + size_t{entries} * sizeof(IdTreeMetadata);
   if (names_start > total_len) {
@@ -137,6 +141,10 @@ absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf) {
     const uint32_t id = table.metadata_view_[i].id;
     if (name.empty()) return absl::DataLossError("empty idtree table name");
     if (id == 0) return absl::DataLossError(absl::StrCat("idtree '", name, "' has id 0"));
+    if (id >= next_tree_id) {
+      return absl::DataLossError(
+          absl::StrCat("idtree '", name, "' has id ", id, " but the next id is ", next_tree_id));
+    }
     if (!table.table_names_.emplace(name, id).second) {
       return absl::DataLossError(absl::StrCat("duplicate idtree name '", name, "'"));
     }
@@ -167,7 +175,7 @@ absl::StatusOr<std::vector<char>> InitIdTreeTable(size_t len, const std::vector<
     metas.push_back(NewMetadata(metas.size() + 1));
     views.push_back(name);
   }
-  return BuildBlob(len, metas, views);
+  return BuildBlob(len, metas.size() + 1, metas, views);
 }
 
 }  // namespace poorberg::storage

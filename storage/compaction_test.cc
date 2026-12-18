@@ -4,6 +4,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <limits>
 #include <optional>
 #include <string>
@@ -21,6 +22,8 @@ namespace {
 using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
 using ::absl_testing::StatusIs;
+using ::testing::UnorderedElementsAre;
+using ::testing::Pair;
 using ::testing::ElementsAreArray;
 using ::testing::IsEmpty;
 
@@ -48,6 +51,30 @@ class StringLen final : public BlobLen {
   std::optional<size_t> len_;
   size_t calls_ = 0;
 };
+
+// The tree ids stored in the closed file at `path`.
+struct TreeIds {
+  std::map<std::string, uint32_t> ids;
+  uint32_t next = 0;
+  bool operator==(const TreeIds&) const = default;
+};
+
+TreeIds ReadTreeIds(const std::string& path) {
+  // The `MemoryIdTreeTable` is the first blob of the file, right after the `MmapFileHeader`.
+  std::ifstream file(path, std::ios::binary);
+  MemoryIdTreeTable header;
+  file.seekg(sizeof(MmapFileHeader));
+  file.read(reinterpret_cast<char*>(&header), sizeof(header));
+  std::vector<char> blob(header.total_blob_len);
+  file.seekg(sizeof(MmapFileHeader));
+  file.read(blob.data(), blob.size());
+  CHECK(file) << "cannot read the idtree table of " << path;
+  absl::StatusOr<IdTreeTable> table = ReadIdTreeTableFrom(blob.data());
+  CHECK_OK(table.status());
+  TreeIds result{.ids = {}, .next = header.next_tree_id};
+  for (const auto& [name, id] : table->TableNames()) result.ids.emplace(name, id);
+  return result;
+}
 
 std::string BlobOf(absl::string_view tree, uint32_t i) { return absl::StrCat("blob ", i, " of tree ", tree); }
 
@@ -151,6 +178,33 @@ TEST_F(CompactionTest, KeepsTreesAndLiveBlobs) {
   // Blob ids are never re-used.
   const std::string blob = BlobOf(kPrices, count + 1);
   EXPECT_THAT(storage.WriteBlob(prices, blob.data(), blob.size() + 1), IsOkAndHolds(count + 1));
+}
+
+TEST_F(CompactionTest, KeepsTreeIds) {
+  const uint32_t count = 2 * kRemoveEvery;
+  Populate({kPrices, kTrades, kQuotes}, count);
+  RemoveSome(kTrades, count);
+  {
+    // Deletes the tree with the largest id: rebuilding the table would give it back.
+    RawStorage storage = OpenOrDie();
+    MmapHandle::Scope scope = storage.WriteScope(false);
+    ASSERT_THAT(UnsafeRawStorage::From(storage).DeleteIdTrees({kQuotes}), IsOk());
+  }
+  const TreeIds before = ReadTreeIds(path_);
+
+  ASSERT_THAT(CompactionOrDie().Run(), IsOk());
+  EXPECT_EQ(ReadTreeIds(path_), before);
+  ASSERT_THAT(CompactionOrDie().Run(), IsOk());
+  EXPECT_EQ(ReadTreeIds(path_), before);
+
+  {
+    RawStorage storage = OpenOrDie();
+    MmapHandle::Scope scope = storage.WriteScope(false);
+    ASSERT_THAT(UnsafeRawStorage::From(storage).CreateIdTrees({kQuotes}, false), IsOk());
+  }
+  const TreeIds after = ReadTreeIds(path_);
+  EXPECT_EQ(after.ids.at(kQuotes), before.next);
+  for (const auto& [name, id] : before.ids) EXPECT_EQ(after.ids.at(name), id) << name;
 }
 
 TEST_F(CompactionTest, CompactsGrownTrees) {
