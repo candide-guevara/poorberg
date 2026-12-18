@@ -13,6 +13,9 @@ The goal of this project is to create a financial analysis app based on a homegr
 
 ## Coding conventions
 
+* Keep it simple: write the most straightforward code. Advanced constructs (callbacks, templates, extra layers of
+  indirection...) and added complexity are only introduced when they have a clear payoff, a few duplicated lines are
+  fine.
 * No magic values: where reasonable, tests (and code) must use the constants defined in the code instead of duplicating
   their values, so that changing a single constant propagates everywhere. Golden outputs tied to a configuration must
   `static_assert` the configuration they assume.
