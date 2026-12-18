@@ -7,20 +7,21 @@ import "data_model/meta.proto";
 
 message AnalystForecastHeader {
   // The ticker used for price estimates.
-  uint32 ticker_id = 2; 
+  uint32 ticker_id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Ticker" }];
   // The company which is performing the analysis (ex morningstar).
-  uint32 analyst_id = 3;
-  uint32 currency_id = 5;
-  int32 forecasted_at = 6 [(semantics) = { type: EPOCH_DAYS }];
+  uint32 analyst_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
+  uint32 currency_id = 3 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
+  int32 forecasted_at = 4 [(semantics) = { type: EPOCH_DAYS }];
 }
 
 message AnalystEstimate {
   Value revenue = 1;
   Value diluted_eps = 2;
+  // See `CashFlowStatement.fcf`.
   Value fcf = 3;
   Value total_liabilities = 4;
   // Other companies that the analyst considers as competitors or comparable.
-  repeated uint32 peer_ids = 5;
+  repeated uint32 peer_ids = 5 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
   SubjectiveMeasures subjective = 6;
 }
 
@@ -52,8 +53,9 @@ message SubjectiveMeasures {
 
 // We only care about forecasts for full years.
 message AnalystForecast {
+  option (db_meta) = { type: TABLE };
   // The company that is being analyzed.
-  uint32 company_id = 1;
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
   message PerYear {
     uint32 fiscal_year = 1;
     // Structure of arrays.

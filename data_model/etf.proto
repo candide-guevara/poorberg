@@ -28,16 +28,16 @@ enum FundReplicationType {
 }
 
 message FundFees {
-  float ter = 1;
-  float entry = 2;
-  float exit = 3;
+  Value ter = 1;
+  Value entry = 2;
+  Value exit = 3;
 }
 
-// Note `weight` values are between [0,1].
 message FundPortfolio {
   message Breakdown {
     // Can be a security, classification, country...
     uint32 id = 1;
+    // Note `weight` values are between [0,1].
     float weight = 2;
   }
   repeated Breakdown components = 1;
@@ -56,6 +56,7 @@ message FundPortfolio {
 }
 
 // Performance for total return.
+// Performance are stored as growth ratios. Example: a 10% increase is encoded as 1.10.
 message FundPerformance {
   message Cumulative {
     int32 as_of = 1 [(semantics) = { type: EPOCH_DAYS }];
@@ -65,7 +66,7 @@ message FundPerformance {
     repeated float benchs = 4;
   }
   // Example to say the fund has gained 5% in the last 3 years compared to the benchmark's 4%:
-  // { months: 36, nav: [.05], bench: [.04] }
+  // { months: 36, nav: [1.05], bench: [1.04] }
   Cumulative cumulative = 1;
 
   message CalendarYear {
@@ -81,12 +82,12 @@ message FundPerformance {
 message FundDistribution {
   repeated DistributionType types = 1;
   repeated int32 ex_dates = 2 [(semantics) = { type: EPOCH_DAYS }];
-  repeated float amounts = 3; 
+  repeated float amounts = 3;
 }
 
 message FundReport {
   int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
-  uint32 currency_id = 2;
+  uint32 currency_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
   FundPortfolio portfolio = 3;
   FundPerformance performance = 4;
   FundFees fees = 5;
@@ -94,13 +95,14 @@ message FundReport {
 }
 
 message Fund {
+  option (db_meta) = { type: TABLE };
   // The security determines whether this is an ETF or mutual fund.
-  uint32 security_id = 1;
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
   FundAssetsType asset_type = 2;
 
   message Header {
     int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
-    uint32 bench_id = 2;
+    uint32 bench_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Index" }];
     FundStrategyType strategy = 3;
     FundReplicationType replication = 4;
     string full_name = 5;
@@ -118,7 +120,8 @@ message IndexReport {
 }
 
 message Index {
-  uint32 security_id = 1;
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
   FundAssetsType asset_type = 2;
 
   enum DistributionMethodology {

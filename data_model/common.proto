@@ -4,12 +4,16 @@ option go_package = "./data_model";
 
 import "data_model/meta.proto";
 
-enum ValueSource { 
+enum ValueSource {
   // We could not get this value from sources nor by deriving it.
   UNDEFINED = 0;
   // Taken directly from authoritative sources.
   FROM_SOURCE = 1;
   // Calculated from authoritative sources.
+  // EXTREMELY IMPORTANT: when deriving, values MUST be comparable to the best of our ability.
+  // For example when deriving metrics from an earnings report, the derivation formula should
+  // be the same for all companies sharing the same accounting standard and should be roughly
+  // comparable between companies with different accounting standards.
   DERIVED = 2;
   // Taken or calculated from untrusted sources.
   DODGY = 3;
@@ -64,38 +68,77 @@ message ValueAndAdj {
   optional float adj_val = 3;
 }
 
+// We only care about circulating currencies for the top 100 economies.
+// Order IDs in accordance to the GDP of the country issuing the currency (example: USD goes first).
+// That way MOST foreign keys to this table will need only 1 byte when serialized.
 message Currency {
-  uint32 id = 1;
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
   // ISO 4217 code, see https://www.iban.com/currency-codes
-  string iso_id = 2;
+  string iso_id = 2 [(consistency) = { type: STR_ARRAY, len: 3 }];
   string full_name = 3;
 }
 
+// We only care about countries currently in existence.
+// Except for Taiwan, countries with limited recognition should be ignored.
+// Order IDs in accordance to their GDP (example: US goes first).
 message Country {
-  uint32 id = 1;
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
   // https://en.wikipedia.org/wiki/ISO_3166-1
-  string iso_2 = 2;
-  string iso_3 = 3;
+  string iso_2 = 2 [(consistency) = { type: STR_ARRAY, len: 2 }];
+  string iso_3 = 3 [(consistency) = { type: STR_ARRAY, len: 3 }];
   string full_name = 4;
   Region region = 4;
   Continent continent = 5;
 }
 
 message AccountingStandard {
+  option (db_meta) = { type: TABLE };
   enum Family {
     UNDEFINED = 0;
     US_GAAP = 1;
     IFRS = 2;
   }
-  uint32 id = 1;
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
   Family family = 2;
   string version = 3;
+}
+
+message MarketClassification {
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  enum Type {
+    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    // https://www.msci.com/indexes/index-resources/market-classification
+    MSCI = 1;
+    // https://www.lseg.com/en/ftse-russell/equity-country-classification
+    FTSE = 2;
+  }
+  Type type = 2;
+  int32 revision = 3 [(semantics) = { type: EPOCH_DAYS }];
+
+  // Each classification will have different buckets but we can standardize them like this.
+  enum MarketType {
+    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    DEVELOPED = 1;
+    EMERGING = 2;
+    // If a country is not mentioned in the classification, treat it as trash.
+    TRASH = 3;
+  }
+  message Buckets {
+    MarketType mtype = 1;
+    string full_name = 2;
+    repeated uint32 country_ids = 3 [(db_meta) = { type: FOREIGN_KEY, table: "Country" }];
+  }
+  repeated Buckets buckets = 4;
 }
 
 // We only care about the first 3 level of any classification.
 // We only keep one revision per classification: the one which is in-force when the model got generated.
 message IndustryClassification {
-  uint32 id = 1;
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
   enum Type {
     UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
     // https://www.msci.com/indexes/index-resources/gics
@@ -106,7 +149,7 @@ message IndustryClassification {
   Type type = 2;
   int32 revision = 3 [(semantics) = { type: EPOCH_DAYS }];
 
-  // Best effort some nodes may not have an equivalent.
+  // Best effort, some nodes may not have an equivalent.
   message GicsEquivalent {
     repeated uint32 from_code = 2;
     repeated uint32 to_code = 3;
@@ -123,74 +166,44 @@ message IndustryClassification {
   repeated Level children = 5;
 }
 
-message MarketClassification {
-  uint32 id = 1;
-  enum Type {
-    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
-    // https://www.msci.com/indexes/index-resources/market-classification
-    MSCI = 1;
-    // https://www.lseg.com/en/ftse-russell/equity-country-classification
-    FTSE = 2;
-  }
-  Type type = 2;
-  int32 revision = 3 [(semantics) = { type: EPOCH_DAYS }];
-
-  // Each classification will have different buckets but we can standardize them like this.
-  enum MarketType {
-    UNDEFINED = 0;
-    DEVELOPED = 1;
-    EMERGING = 2;
-    // If a country is not mentioned in the classification, treat it as trash.
-    TRASH = 3;
-  }
-  message Buckets {
-    MarketType mtype = 1;
-    string full_name = 2;
-    repeated uint32 country_ids = 3;
-  }
-  repeated Buckets buckets = 4;
-}
-
+// Order IDs in accordance to the GDP of the country hosting the exchange
+// (aka NYSE, NASDAQ should be amongs the first ones).
 message Exchange {
-  uint32 id = 1;
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
   // https://en.wikipedia.org/wiki/Market_Identifier_Code
-  string mic = 2;
+  string mic = 2 [(consistency) = { type: STR_ARRAY, len: 4 }];
   string common_name = 3;
   // https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
+  // Example: Europe/Zurich
   string timezone = 4;
-  uint32 country_id = 5;
+  uint32 country_id = 5 [(db_meta) = { type: FOREIGN_KEY, table: "Country" }];
 }
 
-message Ticker {
-  // Tickers are not unique across all exchanges.
-  // A single security can have multiple tickers.
-  // For these reasons we need to introduce our own unique ID.
-  uint32 id = 1;
-  // ex: GOOG, AAPL...
-  string ticker = 2;
-  uint32 exchange_id = 3;
+message Company {
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
 
-  enum Listing {
-    UNDEFINED = 0;
-    PRIMARY = 1;
-    SECONDARY = 2;
-    DELISTED = 3;
-  }
   message Details {
-    uint32 security_id = 1;
-    uint32 currency_id = 2;
-    Listing listing = 3;
+    string name = 1;
+    // https://lei.bloomberg.com/
+    string lei = 2 [(consistency) = { type: STR_ARRAY, len: 20 }];
+    // In case this is a subsidiary.
+    uint32 parent_id = 3 [(db_meta) = { type: FOREIGN_KEY }];
   }
-  // Tickers can be recycled for a new company.
+  // Corp actions will change a company details, we store them in an array
+  // to keep the history if needed.
   // The more recent details come first.
-  repeated Details details = 4 [(consistency) = { type: OVERLAID }];
+  repeated Details details = 2 [(consistency) = { type: OVERLAID }];
+  // The first classification should correspond to the main company activity.
+  repeated uint32 gics_ids = 3 [(consistency) = { type: FOREIGN_KEY, foreign_table: "IndustryClassification" }];
 }
 
 message Security {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1;
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
   // https://www.isin.org/
-  string isin = 2 [(db_meta) = { type: INDEX }];
+  string isin = 2 [(consistency) = { type: STR_ARRAY, len: 12 }];
   enum Type {
     UNDEFINED = 0;
     STOCK = 1;
@@ -211,26 +224,31 @@ message Security {
   uint32 company_id = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
   // ADRs ONLY: this is the foreign security.
   uint32 underlying_id = 5;
-  repeated uint32 ticker_ids = 6;
 }
 
-message Company {
+message Ticker {
   option (db_meta) = { type: TABLE };
+  // Tickers are not unique across all exchanges.
+  // A single security can have multiple tickers.
+  // For these reasons we need to introduce our own unique ID.
   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  // ex: GOOG, AAPL...
+  string ticker = 2;
+  uint32 exchange_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Exchange" }];
 
-  message Details {
-    string name = 1;
-    // https://lei.bloomberg.com/
-    string lei = 2;
-    // In case this is a subsidiary.
-    uint32 parent_id = 3 [(db_meta) = { type: FOREIGN_KEY }];
-    repeated uint32 security_ids = 4 [(consistency) = { type: FOREIGN_KEY }];
+  enum Listing {
+    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    PRIMARY = 1;
+    SECONDARY = 2;
+    DELISTED = 3;
   }
-  // Corp actions will change a company details, we store them in an array
-  // to keep the history if needed.
+  message Details {
+    uint32 security_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+    uint32 currency_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+    Listing listing = 3;
+  }
+  // Tickers can be recycled for a new company.
   // The more recent details come first.
-  repeated Details details = 2 [(consistency) = { type: OVERLAID }];
-  // The first classification should correspond to the main company activity.
-  repeated uint32 gics_ids = 3 [(consistency) = { type: FOREIGN_KEY }];
+  repeated Details details = 4 [(consistency) = { type: OVERLAID }];
 }
 

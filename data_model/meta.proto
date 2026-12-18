@@ -9,36 +9,13 @@ message DbMetadata {
   enum Type {
     UNDEFINED = 0;
     // Indicates that a table should be created from a proto message.
-    // The first field of the proto message should be an integer id.
-    // Every table will have a row in table `SchemaMap` to map its name to an integer id.
+    // The FIRST field of the proto message should be an integer id.
     TABLE = 1;
     // The field is a primary integer id.
     // Ids must be unique, it should NEVER be recycled.
-    // The id is ALWAYS STRICTLY POSITIVE. 
+    // The id is ALWAYS STRICTLY POSITIVE.
     UNIQUE_PRIMARY_ID = 2;
-    PRIMARY_FOREIGN_KEY = 3;
-    FOREIGN_KEY = 4;
-    // A proto field to be indexed. The index is NOT persisted but created on the fly
-    // when the file is opened. Example:
-    // message Foo { 
-    //   option (db_meta) = { type: TABLE };
-    //   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
-    //   string col = 2 [(db_meta) = { type: INDEX }];
-    // } 
-    // The resulting FooTable will have an index mapping `col` to row ids.
-    // This may entail "hoisting" fields on nested messages. Example:
-    // message Bar { 
-    //   option (db_meta) = { type: TABLE };
-    //   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
-    //   message Baz { string col = 1 [(db_meta) = { type: INDEX }]; }
-    //   Baz baz = 2;
-    // } 
-    // Hoisting is allowed on repeated fields, in such case only the first element is hoisted.
-    // `INDEX` is only valid in table messages or their nested children.
-    // The proto field must be scalar. Strings will be truncated at 255 bytes.
-    // TIP: `INDEX` should be among the first fields of a message, that way the index can be built 
-    // by deserialising only the head of the message.
-    INDEX = 5;
+    FOREIGN_KEY = 3;
   }
   Type type = 1;
   // Keep empty for a self-referencing foreign key.
@@ -61,8 +38,11 @@ message Consistency {
     OVERLAID = 1;
     // This integer must always be > 0.
     STRICTLY_POSITIVE = 2;
+    // This string field has always a fixed length of `len`.
+    STR_ARRAY = 3;
   }
   Type type = 1;
+  uint32 len = 2;
 }
 
 // Added semantics to a field.
@@ -91,7 +71,6 @@ extend google.protobuf.FieldOptions {
 }
 
 // Contains metadata for the data model as a whole.
-// The table should be a single row.
 message DataModel {
   option (db_meta) = { type: TABLE };
   message SchemaVersion {
@@ -101,11 +80,10 @@ message DataModel {
     // Examples: backward compatible change on a proto message, add a new table...
     minor = 2 [ (default) = { _uint32: 1 } ];
   }
-  SchemaVersion schema_version = 1;
-  sfixed64 updated_at = 2 [ (semantics) = { type: EPOCH_TS } ];
-
-  // Mapping from table IDs to their names.
-  repeated uint32 id = 1;
-  repeated string name = 2;
+  // The table should be a single row.
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID },
+                 (default) = { _uint32: 1 }];
+  SchemaVersion schema_version = 2;
+  sfixed64 updated_at = 3 [ (semantics) = { type: EPOCH_TS } ];
 }
 

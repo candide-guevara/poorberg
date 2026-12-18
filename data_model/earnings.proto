@@ -9,8 +9,8 @@ message EarningHeader {
   Period period = 1;
   int32 period_start = 2 [(semantics) = { type: EPOCH_DAYS }];
   int32 period_end = 3 [(semantics) = { type: EPOCH_DAYS }];
-  uint32 accounting_std_id = 4;
-  uint32 currency_id = 5;
+  uint32 accounting_std_id = 4 [(db_meta) = { type: FOREIGN_KEY, table: "AccountingStandard" }];
+  uint32 currency_id = 5 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
 }
 
 message IncomeStatement {
@@ -38,7 +38,7 @@ message BalanceSheet {
   // Shares of another company that is not a subsidiary.
   // Limited only to public companies.
   message StockHolding {
-    uint32 security_id = 1;
+    uint32 security_id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
     Value share_count = 2;
   }
   repeated StockHolding stock_holdings = 9;
@@ -47,9 +47,24 @@ message BalanceSheet {
 }
 
 message CashFlowStatement {
+  // Operating cash flow (OCF): the cash a company brings in from its day-to-day business operations.
+  // Definitions vary by accounting standard but are roughly similar to:
+  // ocf = Net income + non-cash expenses - delta non-cash assets + delta non-cash working capital
+  // Note: under GAAP since we use net income, some financing cash flows (like interest) ARE in the OCF.
+  // Where:
+  // * non-cash expenses: depreciation, amortization...
+  // * non-cash working capital: accounts receivable, inventory, -accounts payable...
   Value ocf = 1;
+  // Free Cash Flow (FCF): the cash cushion available for discretionary moves like
+  // paying dividends, buying back shares, paying down debt...
+  // fcf = operating cash flow - capital expenditures
   Value fcf = 2;
+  // Cash flow from investing details the cash transactions from investment activities, not included in the OCF.
+  // This includes CapEx, buy/selling marketable securities, acquiring/divesting M&A...
   Value cf_investing = 3;
+  // Cash flow from financing activities details the cash transactions a company engages in to fund its operations
+  // by acquiring financial resources or modifying capital structure, excluding operating and investment cash flows.
+  // This includes cash flows from long term debt, dividend distributions, stock offerings...
   Value cf_financing = 4;
 }
 
@@ -59,13 +74,15 @@ message Guidance {
   ValueAndAdj ebitda = 2;
   ValueAndAdj net_profit_after_tax = 3;
   Value diluted_eps = 4;
+  // See `CashFlowStatement.ocf`
   Value ocf = 5;
+  // See `CashFlowStatement.fcf`
   Value fcf = 6;
   Value total_liabilities = 7;
   // 0 means guidance for this current fiscal year.
   // 1 means guidance for the next fiscal year.
   // 2 means guidance for the fiscal year in 2 years.
-  // and so forth... 
+  // and so forth...
   uint32 horizon = 8;
 }
 
@@ -77,7 +94,8 @@ message OrderBook {
 }
 
 message Earnings {
-  uint32 company_id = 1;
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
   message Report {
     EarningHeader header = 1;
     IncomeStatement income = 2;

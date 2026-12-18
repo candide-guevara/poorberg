@@ -1,6 +1,8 @@
-// Because the data contained in these tables is not needed for analytics
+// Because the data contained in these tables is not needed for analytics,
 // it should be stored in a separate DB.
-// Note that this table may contain foreign keys pointing to the main DB.
+// Note1: this DB may contain foreign keys pointing to the main DB.
+//        This means schema changes in the main DB may require this DB to be re-written.
+// Note2: this DB may ONLY contain comments/notes for data in the main DB.
 
 syntax = "proto3";
 package poorberg.data_model;
@@ -10,8 +12,9 @@ import "data_model/common.proto";
 import "data_model/meta.proto";
 
 message FieldNote {
-  uint32 id = 1;
-  // In which table the field is stored, see `SchemaMap`.
+  option (db_meta) = { type: TABLE };
+  // Points to the table id in the main DB.
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
   uint32 table_id = 2;
   uint32 row_id = 3;
 
@@ -48,8 +51,9 @@ message FieldNote {
 // Contains the comments attached to proto message field of the data model.
 // Useful for agents/humans to get semantic nuances that cannot be expressed solely using the message structure.
 message Comment {
-  // In which table the field is stored, see `SchemaMap`.
-  uint32 table_id = 1;
+  option (db_meta) = { type: TABLE };
+  // Points to the table id in the main DB.
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
 
   message Note {
     // Identifies the field within a proto, ex: `Company.lei` will be [4]
@@ -64,7 +68,8 @@ message Comment {
 }
 
 message Strings {
-  uint32 id = 1;
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
   string msg = 2;
   // ONLY if context is needed to understand this `msg`.
   string url = 3;

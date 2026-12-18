@@ -6,8 +6,8 @@ import "data_model/common.proto";
 import "data_model/meta.proto";
 
 message CorpAction {
-  // In case of spinoffs this is the parent company.
-  uint32 company_id = 1;
+  option (db_meta) = { type: TABLE };
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
   enum DividendType {
     UNDEFINED = 0;
     CASH = 1;
@@ -32,8 +32,7 @@ message CorpAction {
     DistributionType distr_type = 1;
     DividendType div_type = 2;
     float amount = 3;
-    uint32 security_id = 4;
-    uint32 currency_id = 5;
+    uint32 security_id = 4 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
   }
   // If a stock split causes trigger a split in an assotiated ADR/GDR,
   // that split is keyed on the depositary company.
@@ -42,7 +41,7 @@ message CorpAction {
     // For example for a 3-for-2 split we have { from: 3.0, into: 2.0 }.
     float from = 1;
     float into = 2;
-    uint32 security_id = 3;
+    uint32 security_id = 3 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
   }
   enum CallableType {
     UNDEFINED = 0;
@@ -109,10 +108,9 @@ message CorpAction {
     // during which selling, transferring, or hedging shares is prohibited.
     optional uint32 lock_up_days = 11;
     uint32 security_id = 12;
-    uint32 currency_id = 13;
   }
   enum AcquisitionSide {
-    UNDEFINED = 0;
+    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
     ACQUISITION = 1;
     // The counter party to the acquirer.
     SALE = 2;
@@ -149,18 +147,17 @@ message CorpAction {
   message Acquisition {
     AcquisitionSide side = 1;
     AcquisitionType type = 2;
-    uint32 currency_id = 3;
     // The cost for the acquirer.
     // This is a notional amount: some deals involve share exchanges or shares a private and have opaque valuations
     // or have esoteric shareholder compensation clauses.
     // In any case this, this value should take into account all types of compensation now and in the future.
-    float transaction_cost = 4;
+    float transaction_cost = 3;
 
-    CompensationType compensation = 5;
-    float share_exch_ratio = 6;
+    CompensationType compensation = 4;
+    float share_exch_ratio = 5;
 
-    repeated PremiumMetricType premium_types = 7;
-    repeated float premium_ratio = 8;
+    repeated PremiumMetricType premium_types = 6;
+    repeated float premium_ratio = 7;
   }
   // Aka "merger of equals" or consolidation.
   message Merger {
@@ -180,11 +177,17 @@ message CorpAction {
     // For such a future spin-off to be tax-free, it has to satisfy the 80% control requirement: no more than 20% of the subsidiary's stock can be offered in an IPO.
     CARVE_OUT = 3;
   }
+  enum SpinOffSide {
+    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    DIVESTER = 1;
+    CHILD = 2;
+  }
   message SpinOff {
     SpinOffType type = 1;
+    SpinOffSide side = 2;
     // For pure spinoffs this is the rate of shares.
     // For splitoffs this is the value of the new company investors who switch will get.
-    float exch_ratio = 2;
+    float exch_ratio = 3;
   }
   enum EffectOnInvestor {
     UNDEFINED = 0;
@@ -200,12 +203,13 @@ message CorpAction {
     // Events may involve several parties (ex: the seller and buyer), we need an id to link them.
     fixed32 id = 1;
     // The company id for the otherside of the deal in case of acquisitions,spinoffs,mergers...
-    uint32 counterparty_id = 2;
+    uint32 counterparty_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
     // The date when this was officially communicated.
     int32 date = 3 [(semantics) = { type: EPOCH_DAYS }];
     // For dividends: the ex-date
     // For splits: the open time of the exchange for the primary listing.
     sfixed64 inforce_ts = 4 [(semantics) = { type: EPOCH_TS }];
+    uint32 currency_id = 5 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
 
     // Note that complex real life corporate actions may be modelled by several `Event`s.
     // For example a Reverse Morris Trust will involve a pure spin-off and acquisition events.
@@ -222,6 +226,6 @@ message CorpAction {
     }
   }
   // Ordered by most recent dates first.
-  repeated Events events = 5;
+  repeated Events events = 6;
 }
 
