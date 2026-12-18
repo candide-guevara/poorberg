@@ -31,7 +31,7 @@ IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected 
 
 * Maps blob ids to file offsets. The memory layout is the file layout, and it changes with the tree's size (from
   the overflow page alone up to 4 levels).
-* Blob ids are assigned in ascending order and never re-used. A removed id reads as not found.
+* Blob ids are assigned in ascending order, possibly with gaps, and never re-used. A removed id reads as not found.
 * Changes are all-or-nothing, and reads never write.
 * A tree is validated when it is opened. Corruption found later is undefined behavior.
 

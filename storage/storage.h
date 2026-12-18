@@ -65,6 +65,8 @@ class RawStorage {
   // Returns INVALID_ARGUMENT if `len` is zero.
   // If an error is returned the space written for `buf` is cleared.
   absl::StatusOr<uint32_t> WriteBlob(const IdTreeReader& tree, const char* buf, size_t len);
+  // Same as `WriteBlob` but the blob is stored under `key`, see `IdTree::AddWithKey` for the keys accepted.
+  absl::Status WriteBlobWithKey(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len);
 
  protected:
   // Copies the trees and their blobs to a new file.
@@ -85,6 +87,9 @@ class RawStorage {
   };
 
   explicit RawStorage(MmapHandle handle);
+
+  // Clears the blob of a write that could not be added to its tree.
+  void ClearFailedWrite(uint32_t offset, size_t len);
 
   // Panics if the tree does not exist or if its overflow page was not allocated
   // (an invariant enforced by `CreateIdTrees`).

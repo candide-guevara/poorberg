@@ -97,11 +97,22 @@ absl::StatusOr<uint32_t> RawStorage::WriteBlob(const IdTreeReader& tree, const c
   ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
   IdTreeReader writable = tree;
   absl::StatusOr<uint32_t> id = IdTree::From(writable).Add(offset);
-  if (!id.ok()) {
-    const absl::Status cleared = handle_.UnsafeClear(offset, len);
-    LOG_IF(ERROR, !cleared.ok()) << "cannot clear the blob of a failed write: " << cleared;
-  }
+  if (!id.ok()) ClearFailedWrite(offset, len);
   return id;
+}
+
+absl::Status RawStorage::WriteBlobWithKey(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len) {
+  if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
+  ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
+  IdTreeReader writable = tree;
+  const absl::Status added = IdTree::From(writable).AddWithKey(key, offset);
+  if (!added.ok()) ClearFailedWrite(offset, len);
+  return added;
+}
+
+void RawStorage::ClearFailedWrite(uint32_t offset, size_t len) {
+  const absl::Status cleared = handle_.UnsafeClear(offset, len);
+  LOG_IF(ERROR, !cleared.ok()) << "cannot clear the blob of a failed write: " << cleared;
 }
 
 absl::Status UnsafeRawStorage::CreateIdTrees(const std::vector<std::string>& names, bool new_file) {

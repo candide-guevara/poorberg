@@ -24,8 +24,8 @@ struct IdTreeMetadata {
   // Note: `AddTable` creates entries with a zero value, higher layers must allocate it.
   uint32_t ovrflw_ptr;
   uint32_t node_ptr;
-  // Keys are ALWAYS inserted to an IdTree in ascending order.
-  // This variable contains the lowest id that has not been inserted.
+  // Keys are ALWAYS inserted to an IdTree in ascending order, possibly with gaps (see `IdTree::AddWithKey`).
+  // This variable contains the lowest id that can still be inserted, aka one past the largest id ever inserted.
   // For an empty IdTree this value is 1.
   uint32_t next_id;
   // The id for the tree itself, unrelated to the id **contained** inside the tree.

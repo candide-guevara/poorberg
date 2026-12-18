@@ -152,6 +152,38 @@ TEST_F(StorageTest, WritesAndReadsBlobs) {
   EXPECT_THAT(storage.WriteBlob(prices, kFirstBlob.data(), 0), StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
+TEST_F(StorageTest, WritesBlobsWithKeys) {
+  // Leaves a gap after the first blob.
+  constexpr uint32_t kKey = 10;
+  {
+    RawStorage raw = CreateOrDie({kPrices});
+    UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
+    MmapHandle::Scope scope = storage.WriteScope(false);
+    const IdTreeReader prices = TreeOf(storage, kPrices);
+    const uint32_t first = Write(storage, prices, kFirstBlob);
+    ASSERT_THAT(storage.WriteBlobWithKey(prices, kKey, kSecondBlob.data(), kSecondBlob.size()), IsOk());
+    EXPECT_EQ(Read(storage, prices, kKey, kSecondBlob.size()), kSecondBlob);
+    for (uint32_t id = first + 1; id < kKey; ++id) {
+      EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound)) << "id " << id;
+    }
+
+    // A rejected key does not leave its blob behind: the next blob takes its place.
+    const char* const next_free = *storage.ReadBlob(prices, kKey) + kSecondBlob.size();
+    EXPECT_THAT(storage.WriteBlobWithKey(prices, kKey, kFirstBlob.data(), kFirstBlob.size()),
+                StatusIs(absl::StatusCode::kInvalidArgument));
+    EXPECT_THAT(storage.WriteBlobWithKey(prices, kKey + 1, kFirstBlob.data(), 0),
+                StatusIs(absl::StatusCode::kInvalidArgument));
+    EXPECT_EQ(Write(storage, prices, kFirstBlob), kKey + 1);
+    EXPECT_EQ(*storage.ReadBlob(prices, kKey + 1), next_free);
+  }
+  // `WriteBlob` keeps going after the largest key once reopened.
+  RawStorage raw = OpenOrDie();
+  MmapHandle::Scope scope = raw.WriteScope(false);
+  const IdTreeReader prices = TreeOf(raw, kPrices);
+  EXPECT_EQ(Read(raw, prices, kKey, kSecondBlob.size()), kSecondBlob);
+  EXPECT_THAT(raw.WriteBlob(prices, kSecondBlob.data(), kSecondBlob.size()), IsOkAndHolds(kKey + 2));
+}
+
 TEST_F(StorageTest, PersistsAcrossReopen) {
   uint32_t id = 0;
   {

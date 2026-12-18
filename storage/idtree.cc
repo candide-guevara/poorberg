@@ -118,6 +118,8 @@ class Ops {
   static_assert(kOvf + 1 <= kBlock, "the overflow page must fit in a single block");
   static constexpr size_t kLineKeys = Tree::kBlockAlign / sizeof(uint32_t);
   static_assert(Tree::kMaxEntries < std::numeric_limits<uint32_t>::max(), "ids must fit uint32_t");
+  // `next_id` cannot move past it, so it is never a valid id.
+  static constexpr uint32_t kNoMoreIds = std::numeric_limits<uint32_t>::max();
 
   Ops(IdTreeMetadata& meta, IdTreeStorage& storage) : m_(meta), s_(storage), base_(storage.Base()) {}
 
@@ -151,12 +153,24 @@ class Ops {
   }
 
   absl::StatusOr<uint32_t> Add(uint32_t val) {
-    if (val == 0) return absl::InvalidArgumentError("idtree values must be strictly positive");
     const uint32_t id = m_.next_id;
     // Removals from the overflow page free slots, so ids can outgrow `kMaxEntries`.
-    if (id == std::numeric_limits<uint32_t>::max()) {
-      return absl::ResourceExhaustedError(absl::StrCat("idtree ", m_.id, " has no more ids"));
+    if (id == kNoMoreIds) return absl::ResourceExhaustedError(absl::StrCat("idtree ", m_.id, " has no more ids"));
+    ABSL_RETURN_IF_ERROR(Insert(id, val));
+    return id;
+  }
+
+  absl::Status AddWithKey(uint32_t key, uint32_t val) {
+    if (key < m_.next_id || key == kNoMoreIds) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("key ", key, " is not in [", m_.next_id, ", ", kNoMoreIds, ") for idtree ", m_.id));
     }
+    return Insert(key, val);
+  }
+
+  // Appends `id`, which must be in `[next_id, kNoMoreIds)`, and moves `next_id` past it.
+  absl::Status Insert(uint32_t id, uint32_t val) {
+    if (val == 0) return absl::InvalidArgumentError("idtree values must be strictly positive");
     const BlockView ovf = OverflowView();
     const size_t ovf_count = PackedCount(ovf.ids, kOvf);
     const size_t tree_count = TreeCount();
@@ -175,7 +189,7 @@ class Ops {
       }
     }
     m_.next_id = id + 1;
-    return id;
+    return absl::OkStatus();
   }
 
   template <typename F>
@@ -570,6 +584,11 @@ void IdTreeTemplate<N, OVF>::UnsafeScan(WriteScanner scanner) const {
 template <size_t N, size_t OVF>
 absl::StatusOr<uint32_t> IdTreeTemplate<N, OVF>::Add(uint32_t val) {
   return Ops<N, OVF>(this->meta_, *this->storage_).Add(val);
+}
+
+template <size_t N, size_t OVF>
+absl::Status IdTreeTemplate<N, OVF>::AddWithKey(uint32_t key, uint32_t val) {
+  return Ops<N, OVF>(this->meta_, *this->storage_).AddWithKey(key, val);
 }
 
 template <size_t N, size_t OVF>

@@ -189,6 +189,11 @@ class IdTreeTemplate : public IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_
   // Returns RESOURCE_EXHAUSTED if the tree holds `kMaxEntries` or if there are no more ids.
   // If an error is returned the tree is unchanged.
   absl::StatusOr<uint32_t> Add(uint32_t val);
+  // Same as `Add` with a caller chosen `key`: the ids between `next_id` and `key` are skipped for good
+  // (`Add` continues after `key`).
+  // Returns INVALID_ARGUMENT if `key` is below `next_id` (keys are inserted in increasing order)
+  // or is `UINT32_MAX` (`next_id` must fit after it).
+  absl::Status AddWithKey(uint32_t key, uint32_t val);
 
   // Returns NOT_FOUND if the id was not there (or was removed).
   // Otherwise overwrite the value corresponding to `id` with new_val.

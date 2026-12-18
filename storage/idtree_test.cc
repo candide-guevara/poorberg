@@ -236,6 +236,90 @@ TEST_F(IdTreeTest, AddZeroIsInvalid) {
   EXPECT_EQ(meta_.next_id, 1u);
 }
 
+// `AddWithKey` tests give the i-th entry the key `KeyOf(i)`, leaving gaps between the keys.
+constexpr uint32_t kKeyGap = 7;
+uint32_t KeyOf(uint32_t i) { return i * kKeyGap; }
+
+// Checks every id up to the key after the last one: only the keys of the `entries` first entries are set.
+void ExpectSparseContent(const Tree& tree, size_t entries) {
+  for (uint32_t id = 0; id <= KeyOf(entries) + 1; ++id) {
+    const uint32_t expected = id != 0 && id % kKeyGap == 0 && id <= KeyOf(entries) ? ValueOf(id) : 0;
+    ASSERT_EQ(tree.Get(id), expected) << "id " << id;
+  }
+}
+
+TEST_F(IdTreeTest, AddWithKeyThroughAllLevels) {
+  Tree tree = CreateOrDie();
+  for (uint32_t i = 1; i <= kMax; ++i) {
+    ASSERT_THAT(tree.AddWithKey(KeyOf(i), ValueOf(KeyOf(i))), IsOk());
+    ASSERT_EQ(meta_.levels, L::ExpectedLevels(i)) << "entry " << i;
+    ASSERT_EQ(meta_.next_id, KeyOf(i) + 1);
+    ExpectSparseContent(tree, i);
+  }
+  Scanned scanned = ScanAll(tree);
+  ASSERT_EQ(scanned.ids.size(), kMax);
+  for (uint32_t i = 1; i <= kMax; ++i) ASSERT_EQ(scanned.ids[i - 1], KeyOf(i));
+  EXPECT_THAT(tree.AddWithKey(KeyOf(kMax + 1), 1), StatusIs(absl::StatusCode::kResourceExhausted));
+  EXPECT_EQ(meta_.next_id, KeyOf(kMax) + 1);
+}
+
+TEST_F(IdTreeTest, AddContinuesAfterKey) {
+  Tree tree = CreateWithEntries(kKeyGap);
+  // `next_id` itself is a valid key.
+  ASSERT_THAT(tree.AddWithKey(kKeyGap + 1, ValueOf(kKeyGap + 1)), IsOk());
+  ASSERT_THAT(tree.AddWithKey(KeyOf(kKeyGap), ValueOf(KeyOf(kKeyGap))), IsOk());
+  ASSERT_THAT(tree.Add(ValueOf(KeyOf(kKeyGap) + 1)), IsOkAndHolds(KeyOf(kKeyGap) + 1));
+  for (uint32_t id = 1; id <= KeyOf(kKeyGap) + 2; ++id) {
+    const bool set = id <= kKeyGap + 1 || id == KeyOf(kKeyGap) || id == KeyOf(kKeyGap) + 1;
+    ASSERT_EQ(tree.Get(id), set ? ValueOf(id) : 0) << "id " << id;
+  }
+}
+
+TEST_F(IdTreeTest, AddWithKeyErrorsLeaveTreeUnchanged) {
+  Tree tree = CreateOrDie();
+  ASSERT_THAT(tree.AddWithKey(kKeyGap, ValueOf(kKeyGap)), IsOk());
+  const IdTreeMetadata meta_before = meta_;
+  const std::string debug_before = tree.DebugString();
+
+  // Keys must increase.
+  EXPECT_THAT(tree.AddWithKey(kKeyGap, 1), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(tree.AddWithKey(kKeyGap - 1, 1), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(tree.AddWithKey(0, 1), StatusIs(absl::StatusCode::kInvalidArgument));
+  // `next_id` must fit after the key.
+  EXPECT_THAT(tree.AddWithKey(std::numeric_limits<uint32_t>::max(), 1),
+              StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(tree.AddWithKey(kKeyGap + 1, 0), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_EQ(std::memcmp(&meta_, &meta_before, sizeof(meta_)), 0);
+  EXPECT_EQ(tree.DebugString(), debug_before);
+}
+
+TEST_F(IdTreeTest, AddWithKeyFailedWriteLeavesTreeUnchanged) {
+  Tree tree = CreateWithEntries(L::kTo2 - 1);
+  const IdTreeMetadata meta_before = meta_;
+  const std::string debug_before = tree.DebugString();
+  const uint32_t key = L::kTo2 + kKeyGap;
+
+  storage_.set_fail_after(0);
+  EXPECT_THAT(tree.AddWithKey(key, ValueOf(key)), StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_EQ(std::memcmp(&meta_, &meta_before, sizeof(meta_)), 0);
+  EXPECT_EQ(tree.DebugString(), debug_before);
+
+  storage_.set_fail_after(-1);
+  ASSERT_THAT(tree.AddWithKey(key, ValueOf(key)), IsOk());
+  EXPECT_EQ(meta_.levels, 2);
+  EXPECT_EQ(tree.Get(key), ValueOf(key));
+  EXPECT_EQ(tree.Get(L::kTo2), 0u);
+}
+
+TEST_F(IdTreeTest, AddWithKeyRunsOutOfIds) {
+  Tree tree = CreateOrDie();
+  constexpr uint32_t kLastId = std::numeric_limits<uint32_t>::max() - 1;
+  ASSERT_THAT(tree.AddWithKey(kLastId, ValueOf(1)), IsOk());
+  EXPECT_EQ(tree.Get(kLastId), ValueOf(1));
+  EXPECT_THAT(tree.Add(1), StatusIs(absl::StatusCode::kResourceExhausted));
+  EXPECT_THAT(tree.AddWithKey(kLastId, 1), StatusIs(absl::StatusCode::kInvalidArgument));
+}
+
 TEST_F(IdTreeTest, ScanReturnsEverythingInOrder) {
   for (size_t entries = 0; entries <= kMax; ++entries) {
     Reset();
@@ -473,6 +557,18 @@ TEST_F(IdTreeTest, CompactAtEverySize) {
       ASSERT_EQ(copy->Get(id), expected) << "id " << id;
     }
   }
+}
+
+TEST_F(IdTreeTest, CompactKeepsSparseKeys) {
+  Tree tree = CreateOrDie();
+  for (uint32_t i = 1; i <= kMax; ++i) ASSERT_THAT(tree.AddWithKey(KeyOf(i), ValueOf(KeyOf(i))), IsOk());
+  absl::StatusOr<Tree::PositionIndependentIdTree> pit = tree.Compact();
+  ASSERT_THAT(pit, IsOk());
+  IdTreeMetadata dest = Place<Tree>(storage_, *pit);
+  absl::StatusOr<Tree> copy = CreateTree<Tree>(dest, storage_);
+  ASSERT_THAT(copy, IsOk());
+  EXPECT_EQ(dest.next_id, meta_.next_id);
+  ExpectSparseContent(*copy, kMax);
 }
 
 TEST_F(IdTreeTest, CompactKeepsOverflowWhenTreeIsFull) {
