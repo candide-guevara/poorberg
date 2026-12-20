@@ -5,9 +5,9 @@
 #   make clean        remove our objects for the current FLAVOR, keep the dependencies
 #   make distclean    remove everything, dependencies included
 
-BUILD_ROOT := /tmp/poorberg
+BUILD_ROOT := /var/tmp/poorberg
 # Convenience symlink to BUILD_ROOT.
-BUILD_LINK := build
+BUILD_LINK := ../build
 FLAVOR ?= release
 
 ifeq ($(FLAVOR),release)
