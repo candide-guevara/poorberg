@@ -184,12 +184,20 @@ message Company {
   option (db_meta) = { type: TABLE };
   uint32 id = 1;
 
+  enum State {
+    UNDEFINED = 0;
+    PUBLIC = 1;
+    PRIVATE = 2;
+    // The company no longer exists.
+    NOT_ACTIVE = 3;
+  }
   message Details {
-    string name = 1;
+    State type = 1;
+    string name = 2;
     // https://lei.bloomberg.com/
-    string lei = 2 [(consistency) = { type: STR_ARRAY, len: 20 }];
+    string lei = 3 [(consistency) = { type: STR_ARRAY, len: 20 }];
     // In case this is a subsidiary.
-    uint32 parent_id = 3 [(db_meta) = { type: FOREIGN_KEY }];
+    uint32 parent_id = 4 [(db_meta) = { type: FOREIGN_KEY }];
   }
   // Corp actions will change a company details, we store them in an array
   // to keep the history if needed.

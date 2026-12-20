@@ -13,6 +13,9 @@ message DbMetadata {
     TABLE = 1;
     // This may apply to repeated fields in which case ALL the elements must satisfy the constraint.
     FOREIGN_KEY = 2;
+    // This is an advanced foreign key constraint that can span several databases.
+    // Refer to the field comment to know exactly how to enforce it.
+    XDB_FOREIGN_KEY = 2;
   }
   Type type = 1;
   // Keep empty for a self-referencing foreign key.

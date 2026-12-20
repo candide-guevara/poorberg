@@ -4,7 +4,7 @@ The goal of this folder is to define the datamodel used to represent financial d
 What we call the "datamodel" (or simply model) is a set of protobuf message definitions and a set of custom options.
 This document explains how to turn this source files into a working DB to store financial data.
 
-IMPORTANT: Refer to SPECIFICATION.md at the root of the repository for expected agent behavior.
+IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the repository root.
 
 ## Goals
 
@@ -168,7 +168,11 @@ For each blob to persist, generate a `absl::Status ValidateFooRelational(const F
 `ReadIf` will be an interface shim to introduced to decouple the validation code from the storage code.
 The prod implementation will simply be a death simple wrapper around `ModelStorage`.
 
+#### Keeping fields ordered
 
+AFAIK fields in a proto message wire format can appear in any order instead of always following the
+order of increasing field ID. Validators must make sure fields are ordered. This is important
+as some optimizations will depend on it.
 
 ### Accessing comments and notes
 
@@ -182,48 +186,129 @@ to the notes DB.
 
 Note: When using `protoc` make sure comments are saved in the generated code.
 
-#### Helpers
+#### Helper functions
 
-Introduce the following helper functions make extracting notes and comment easy.
+Introduce the following helper functions make extracting comments easy.
 
-* `absl::StatusOr`
+* `absl::StatusOr<std::string> PrintDescWithComments(absl::string_view msg_name, bool include_nested)`
+  to print a proto message definition with its comments. `msg_name` can point to a
+  nested message (aka `Foo.Bar`). We tolerate using the Idtree name (aka `FooTable` is equivalent
+  to `Foo`). Also add an overload that accepts the `Descriptor`.
+* `absl::StatusOr<std::string> GetFieldComments(absl::string_view name)` to print the comments
+  attached to a field (aka `Foo.Bar.baz` or `FooTable.Bar.baz`). Also add an overload that accepts
+  the `FieldDescriptor`.
 
-#### Helper to print definitions with comments
-#### Helper to get notes from paths
-#### Helper to print messages with comments
-#### Comments
+#### Helper methods
+
+Introduce a helper class wrapping an unowned `ModelStorage*` that provides the methods:
+
+* `absl::StatusOr<std::string> PrintProtoWithNotes(uint32 id, absl::string_view msg_name, bool include_nested)`
+  to print a proto message instance with its notes. `msg_name` can point to a nested message.
+  The returned string will use the prototxt format (aka https://protobuf.dev/reference/protobuf/textformat-spec/)
+  and notes will be rendered as leading comments. Like this:
+
+```
+# Type: <see FieldNote.Type>
+# Msg : bla bla
+# Url : http:/...
+# <iterate if more than 1 note is attached...>
+foo {
+  # Type: <see FieldNote.Type>
+  # Msg : bla bla
+  # Url : http:/...
+  # <iterate if more than 1 note is attached...>
+  bar: 123
+}
+```
+
+* `absl::StatusOr<PodNotes> GetFieldNotes(uint32 id, absl::string_view name)` to print the notes
+  attached to a field (aka `Foo.bar[3].baz` or `FooTable.bar[3].baz`). `PodNotes` will be derived
+  from the `Notes` and `Strings` IdTrees like this:
+
+```
+using PodNotes = std::vector<PodNote>;
+// zero copy: we point directly to the buffer.
+struct PodNote {
+  absl::string_view msg;
+  absl::string_view url;
+};
+```
 
 ### Higher level read primitives
+
+We want to enable higher level read primitives to allow accessing data using finance
+concepts like tickers.
+
+#### Linking tickers, securities, companies
+
+Create a vector containing `TickerIndexValue` elements for all non-delisted tickers in the DB.
+This is zero copy strings just point into the mmap'ed file.
+
+```
+struct TickerIndexValue {
+  uint32_t ticker_id;
+  absl::string_view ticker_name;
+  uint32_t company_id;
+  absl::string_view company_name;
+  uint32_t security_id;
+  absl::string_view security_isin;
+  uint32_t exchange_id;
+  absl::string_view exchange_name;
+};
+```
+
 #### Building indexes
 
-// A proto field to be indexed. The index is NOT persisted but created on the fly
-// when the file is opened. Example:
-// message Foo {
-//   option (db_meta) = { type: TABLE };
-//   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
-//   string col = 2 [(db_meta) = { type: INDEX }];
-// }
-// The resulting FooTable will have an index mapping `col` to row ids.
-// This may entail "hoisting" fields on nested messages. Example:
-// message Bar {
-//   option (db_meta) = { type: TABLE };
-//   uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
-//   message Baz { string col = 1 [(db_meta) = { type: INDEX }]; }
-//   Baz baz = 2;
-// }
-// Hoisting is allowed on repeated fields, in such case only the first element is hoisted.
-// `INDEX` is only valid in table messages or their nested children.
-// The proto field must be scalar. Strings will be truncated at 255 bytes.
-// TIP: `INDEX` should be among the first fields of a message, that way the index can be built
-// by deserialising only the head of the message.
-INDEX = 5;
+Indexes are never stored physically in the DB, instead they are built on the fly.
+
+We can make very compact indexes by relying on the fact that strings in the mmap'ed file are
+stable until all reader scopes are destroyed. This means we can avoid any string copy and
+simply point to the buffer. Once exception is indexing short strings with a fixed length
+(this property is guaranteed by the validators). In this case we can copy a string less
+than 16 bytes long instead of using `absl::string_view`.
+
+Implement a class `ModelIndexes` to build and query indexes. It will be a member of `ModelStorage`.
+It will build the following indexes:
+
+* A bidirectional map from currency code to currency ID.
+* A multimap from active isin codes to pointers into the corresponding `TickerIndexValue`.
+* A multimap from non-delisted ticker codes to pointers into the corresponding `TickerIndexValue`.
+* An ordered list of pairs: active company names, pointer into the corresponding `TickerIndexValue`.
+  * This is a list so prefix searches can use binary search and regex searches
+    are just a brute force linear scans.
+
+#### Fast indexing building
+
+Most of the time fields to be indexed are among the first fields in a proto message.
+Where it make sense, generate special proto wire format deserializers that will just yield
+what is needed for indexing instead of parsing the whole blob.
 
 ### Extending `protoc`
 
+Given that we know the buffers containing wire format protos will remain stable, we can
+extend `protoc` for our read-heavy workloads.
+
+#### Zero heap allocation for strings
+
+Newer versions of protobuf allow to generate code for strings exposing `absl::string_view`
+instead of `std::string`. AFAIK we can create a `protoc` extension to tweak the deserializer
+code not to copy strings but point inside the wire format buffer.
+
+To be on the safe side, the generated message classes should not contain the standard
+string field mutating methods. Instead we will force memory lifetime management into the caller
+by only emitting methods to swap string fields:
+
+```
+// Return the old string contained in the message.
+// It is up to the caller to make sure the buffers pointed by the return value and `new_str`
+// have the correct lifetime and are deleted appropiately.
+absl:string_view swap_myfield(absl::string_view new_str);
+```
+
 #### Validating no circular dependencies
 
-Before generating code from the datamodel protobuf messages, make sure the constraints defined
-in custom options does not create a circular dependency like:
+Once `proto` has generated code we can use it to get access to the constraints defined
+in custom options. Write a simple helper binary to check there are no circular dependencies like:
 
 ```
 message Foo {
@@ -236,8 +321,19 @@ message Bar {
 }
 ```
 
-Fo course this applies to the transitive closure for foreign key and applies to all fields tagged,
+Of course this applies to the transitive closure for foreign key and applies to all fields tagged,
 not only `id` fields.
+
+If the helper binary returns errors, stop and prompt the human.
+
+### Higher level write primitives
+
+#### Note validation
+
+Introduce the following helper functions make writing notes safe.
+
+* `absl::Status ValidateNotes(const Message& data, const FieldNote& note)`
+  to check that `note` points to actual fields inside `data`.
 
 ### C API shim
 

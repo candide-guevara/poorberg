@@ -15,8 +15,10 @@ message FieldNote {
   option (db_meta) = { type: TABLE };
   // Points to the table id in the main DB.
   uint32 id = 1;
-  uint32 table_id = 2;
-  uint32 row_id = 3;
+  // This points to the ID of a table in the main DB.
+  uint32 table_id = 2 [(db_meta) = { type: XDB_FOREIGN_KEY }];
+  // This points to an existing row in `table_id`.
+  uint32 row_id = 3 [(db_meta) = { type: XDB_FOREIGN_KEY }];
 
   enum Type {
     UNDEFINED = 0;
@@ -43,7 +45,7 @@ message FieldNote {
     //          elements to the right. This means that this must be updated when the row it refers to changes.
     repeated uint32 indexes = 3;
     // A *few* short sentences.
-    uint32 string_id = 4;
+    uint32 string_id = 4 [(db_meta) = { type: FOREIGN_KEY, table: "Strings" }];
   }
   repeated Note notes = 5;
 }
