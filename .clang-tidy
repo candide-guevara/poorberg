@@ -1,0 +1,24 @@
+# Test code only gets `clang-analyzer-*`, see the `tidy` target.
+#
+# We rely on the memory layout for performance: pointer arithmetic, casts, raw memory accesses and the
+# layout of structs are deliberate. Never change such code to silence a check: disable the check here.
+Checks: >
+  -*,
+  clang-analyzer-*,
+  -clang-analyzer-apiModeling.llvm.CastValue,
+  -clang-analyzer-core.NullPointerArithm,
+  -clang-analyzer-cplusplus.PlacementNew,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -clang-analyzer-optin.core.FixedAddressDereference,
+  -clang-analyzer-optin.osx.*,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-osx.*,
+  -clang-analyzer-security.ArrayBound,
+  -clang-analyzer-security.PointerSub,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -clang-analyzer-unix.MallocSizeof,
+  -clang-analyzer-unix.cstring.UninitializedRead,
+  concurrency-*,
+  performance-*,
+  -performance-enum-size,
+  -performance-no-int-to-ptr
