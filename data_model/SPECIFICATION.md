@@ -110,7 +110,8 @@ class ModelStorage {
   absl::Status UpsertFoo(uint32_t key, const Foo& foo);
 ...
  private:
-  RawStorage raw_; // lower layer from `../storage/raw`
+  RawStorage data_raw_; // lower layer from `../storage/raw`
+  RawStorage note_raw_; // lower layer from `../storage/raw`
 ...
 };
 class WriteModelStorage {
@@ -283,6 +284,29 @@ Most of the time fields to be indexed are among the first fields in a proto mess
 Where it make sense, generate special proto wire format deserializers that will just yield
 what is needed for indexing instead of parsing the whole blob.
 
+#### Currency conversion
+
+The datamodel contains average FX rates over periods of time in order to answer questions like:
+"what was the revenue of GOOG in 2025 in CHF?". In that example we should look at the pair
+USD-CHF and take the average FX rate for 2025 (or approximate the best we can). We will
+introduce an API to hide the details of FX.
+
+```
+class FXHelper {
+public:
+  // Return the average rate between `from` and `to` for the period ending at `t`s
+  // of length `period`.
+  // This is a best effort approximation derived from available data.
+  // Also introduce an overload using currency IDs.
+  absl::Status<float> FxRateAt(absl::Time t,
+                               absl::string_view from,
+                               absl::string_view to,
+                               Period period);
+private:
+  ModelStorage* unowned_storage_;
+};
+```
+
 ### Extending `protoc`
 
 Given that we know the buffers containing wire format protos will remain stable, we can
@@ -304,6 +328,8 @@ by only emitting methods to swap string fields:
 // have the correct lifetime and are deleted appropiately.
 absl:string_view swap_myfield(absl::string_view new_str);
 ```
+
+Of course, when serializing to wire format, we will copy the strings to the buffer.
 
 #### Validating no circular dependencies
 
@@ -328,15 +354,126 @@ If the helper binary returns errors, stop and prompt the human.
 
 ### Higher level write primitives
 
+The `WriteModelStorage` API should unify data and notes to write both together.
+Update the methods to accept a `std::optional` `FieldNote` and `std::vector<Strings>`.
+You will have to solve the chicken and egg problem of the string IDs not being defined
+before we persist them to storage.
+
+In any case always start by persisting data, then the strings and finally the field notes.
+That way an error midway should leave both DBs in a consistent state.
+
 #### Note validation
 
-Introduce the following helper functions make writing notes safe.
+Since a note refers to a message instance using field IDs and repeated elements indexes,
+there is the risk of both DBs running out of sync.
+
+Introduce the following helper function make writing notes safe.
 
 * `absl::Status ValidateNotes(const Message& data, const FieldNote& note)`
   to check that `note` points to actual fields inside `data`.
 
+In the "upsert" methods of `WriteModelStorage` we need to add additional checks in case
+of updateing an existing key.
+
+* If the call does not contain `FieldNote` then check the existing note matches the new value.
+* If the call does not contain `FieldNote` and the data repeated fields (especially ones tagged
+  with `Consistency.OVERLAID`) then compare the old and new data to determine whether some notes
+  may not be valid anymore since they use an old index.
+
+If these checks fail then abort the write. Do them at the beggining before anything is written.
+
+#### Compaction
+
+`WriteModelStorage` should expose a compaction API (see `../storage/raw/compaction.h`) that
+process both data and notes.
+
+It will run a vanilla compaction on the data. Then scan all field notes making sure they are
+in the data DB, if not then it can clear the field not entry in the IdTree and blob. Finally,
+run a compaction in the note DB.
+
 ### C API shim
+
+C++ is a pain to interop with, for this reason we introduce an "extern C" shim API to exposing
+high level storage APIs and proto messages. The shim should be a zero-cost abstraction that LTO
+can optimize away. The transformation from C++ to C should be quite straightforward, here is an
+example:
+
+```
+// absl::Status ModelStorage::ReadFoo(uint32_t id, Foo* out)
+// will be exposed as follows. For error handling we use the return
+// value and an extra output parameter.
+// When the C++ method returns an error the C equivalent will return false
+// and set `out_err`. The caller is responsible to allocate `CStatus`.
+bool ModelStorage_ReadFoo(void* self, uint32_t id, void* out_pb, CStatus* out_err)
+
+struct CStatus {
+  int code;
+  // Truncate larger messages.
+  char[256] msg;
+};
+```
+
+TIP: If C code generation can be made deterministic by implementing a `protoc` extension, use this
+option instead of the AI agent emitting the C code for every proto message definition.
 
 ### Embedding python
 
-### Loading data into the DB
+We need an interace to the datamodel that AI agents can use efficeintly and is flexible for general use.
+We introduce a `ScriptableModelStorage` class that presents an API that accepts python scripts
+to query and manipulate data.
+
+The python scripts should not be able to write to the model. Of course this is very hard to enforce,
+the script can just manipulate files using the posix file API, protection is best effort.
+
+All proto messages deserialized while executing the script will use a single protobuf arena,
+when the execution ends we can clear the arena in 1 go.
+
+```
+class ScriptableModelStorage {
+public:
+  // The result of the script can be stored to a file we do not provide any facility to
+  // keep this mechanism flexible.
+  // Consider using `/dev/shm` if the result from the script is just a few MBs.
+  absl::Status Execute(absl::string_view py_script);
+...
+};
+```
+
+#### Cpython interpreter
+
+AFAIK we can embed a statically linked python interpreter.
+
+#### Python interop with C++
+
+We previously introduced a C shim API so that we can create a module wrapping `ModelStorage`
+to be imported by the script.
+
+#### Python interop with protobuf
+
+The important part here is to implement zero-copy, zero-serialization/deserialization interoperability
+where reasonable.
+
+For this reason, instead of using `protoc` to generate python code, we will use the C shim API to
+manipulate data on the C++ side and just present python with an opaque pointer. We will generate
+python module to wrap the C API for all proto message definitions. It will expose only read methods.
+
+TIP: If python code generation can be made deterministic by implementing a `protoc` extension, use this
+option instead of the AI agent emitting the python code for every proto message definition.
+
+#### Enabling cheapo AI models
+
+We need to make as easy as possible for cheap models to generate python scripts implementing
+complex queries to the model. Write `AGENTS_README.md` describing all details needed to use the
+scripting facility. This includes the API for the model storage API and proto message API.
+
+To verify `AGENTS_README.md` is actionable. Spawn a sonnet model and ask it to generate scripts
+to fullfil the following queries:
+
+* What was the revenue of alphabet in Q32025?
+* Give the low and high price in 2025 for Merck Germany in EUR and USD.
+* Give me the top 3 ETFs by total assets that contain NVDA in their top 10 holdings.
+
+Of course at this point the DB is empty so we cannot actually run the scripts. An AI agent
+using a more advanced model will have to read the scripts and determine whether they correctly
+answer the query.
+
