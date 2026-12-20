@@ -58,3 +58,10 @@ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ${POORBERG_LTO})
 add_compile_options(-Wall -Wextra -Werror)
 
 add_subdirectory(storage)
+
+# `format` rewrites our sources in place, `check-format` fails if one of them is not formatted.
+find_program(CLANG_FORMAT clang-format REQUIRED)
+file(GLOB_RECURSE FORMAT_SOURCES CONFIGURE_DEPENDS
+  ${PROJECT_SOURCE_DIR}/*.cc ${PROJECT_SOURCE_DIR}/*.h ${PROJECT_SOURCE_DIR}/*.proto)
+add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${FORMAT_SOURCES})
+add_custom_target(check-format COMMAND ${CLANG_FORMAT} --dry-run -Werror ${FORMAT_SOURCES})
