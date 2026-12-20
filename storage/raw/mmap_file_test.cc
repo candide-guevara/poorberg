@@ -191,8 +191,7 @@ TEST_F(MmapFileTest, UnsafeWriteInPlace) {
   ASSERT_THAT(handle.SafeWrite("abcdef", 6, 0), IsOk());
   EXPECT_THAT(handle.UnsafeWrite("XY", kHeaderLen + 2, 2), IsOkAndHolds(kHeaderLen + 2));
   EXPECT_EQ(ReadString(handle, kHeaderLen, 6), "abXYef");
-  EXPECT_THAT(handle.UnsafeWrite("XY", kHeaderLen + 5, 2),
-              StatusIs(absl::StatusCode::kOutOfRange));
+  EXPECT_THAT(handle.UnsafeWrite("XY", kHeaderLen + 5, 2), StatusIs(absl::StatusCode::kOutOfRange));
   EXPECT_THAT(handle.UnsafeWrite("XY", 0, 2), StatusIs(absl::StatusCode::kOutOfRange));
 }
 
@@ -222,7 +221,8 @@ TEST_F(MmapFileTest, SafeWriteReusesHoles) {
   EXPECT_THAT(handle.SafeWrite(blob.data(), 90, 0), IsOkAndHolds(write_head));
   // The padding [3, 16) is still a hole.
   EXPECT_THAT(handle.SafeWrite("p", 1, 0), IsOkAndHolds(kHeaderLen + 3));
-  EXPECT_EQ(ReadString(handle, kHeaderLen, 20), std::string("xyzp\0\0\0\0\0\0\0\0\0\0\0\0uvw\0", 20));
+  EXPECT_EQ(ReadString(handle, kHeaderLen, 20),
+            std::string("xyzp\0\0\0\0\0\0\0\0\0\0\0\0uvw\0", 20));
 }
 
 TEST_F(MmapFileTest, OverlappingClearsAreMerged) {
@@ -262,8 +262,8 @@ TEST_F(MmapFileTest, HoleTableFullIsBestEffort) {
   // Clear every other byte so holes cannot be merged.
   for (uint32_t at : offsets) ASSERT_THAT(handle.UnsafeClear(at, 1), IsOk());
   for (uint32_t at : offsets) EXPECT_EQ(ReadString(handle, at, 2), std::string("\0b", 2));
-  EXPECT_THAT(MmapHandleTestPeer::Header(handle).holes, Each(testing::Field(
-                                                            &std::pair<uint32_t, uint32_t>::first, Ne(0u))));
+  EXPECT_THAT(MmapHandleTestPeer::Header(handle).holes,
+              Each(testing::Field(&std::pair<uint32_t, uint32_t>::first, Ne(0u))));
 }
 
 TEST_F(MmapFileTest, DataPersistsAcrossReopen) {
@@ -370,9 +370,13 @@ TEST_F(MmapFileTest, MoveTransfersOwnership) {
 
 TEST_F(MmapFileTest, OnlyWriteScopeSetsHasWrites) {
   MmapHandle handle = OpenOrDie();
-  { auto scope = handle.ReadScope(); }
+  {
+    auto scope = handle.ReadScope();
+  }
   EXPECT_FALSE(MmapHandleTestPeer::HasWrites(handle));
-  { auto scope = handle.WriteScope(false); }
+  {
+    auto scope = handle.WriteScope(false);
+  }
   EXPECT_TRUE(MmapHandleTestPeer::HasWrites(handle));
 }
 

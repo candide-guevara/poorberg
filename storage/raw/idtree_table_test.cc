@@ -133,7 +133,8 @@ TEST(IdTreeTableTest, AddTable) {
   EXPECT_EQ(Header(blob).entries, 2u);
 
   IdTreeTable new_table = ReadOrDie(*added);
-  EXPECT_THAT(new_table.TableNames(), UnorderedElementsAre(Pair("a", 1), Pair("b", 2), Pair("c", 3)));
+  EXPECT_THAT(new_table.TableNames(),
+              UnorderedElementsAre(Pair("a", 1), Pair("b", 2), Pair("c", 3)));
   EXPECT_EQ(new_table.Metadata(1).node_ptr, 42u);
   EXPECT_EQ(new_table.Metadata(3).next_id, 1u);
 }
@@ -143,8 +144,10 @@ TEST(IdTreeTableTest, AddTableErrors) {
   IdTreeTable table = ReadOrDie(blob);
   EXPECT_THAT(table.AddTable("a"), StatusIs(absl::StatusCode::kAlreadyExists));
   EXPECT_THAT(table.AddTable(""), StatusIs(absl::StatusCode::kInvalidArgument));
-  EXPECT_THAT(table.AddTable(absl::string_view("x\0y", 3)), StatusIs(absl::StatusCode::kInvalidArgument));
-  EXPECT_THAT(table.AddTable(std::string(kLen, 'x')), StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_THAT(table.AddTable(absl::string_view("x\0y", 3)),
+              StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(table.AddTable(std::string(kLen, 'x')),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
 }
 
 TEST(IdTreeTableTest, AddTableUntilFull) {

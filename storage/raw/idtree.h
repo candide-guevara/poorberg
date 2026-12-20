@@ -88,11 +88,11 @@ class IdTreeStorage {
 // * Values are stored contiguously (in each chunk) for quicker bulk scans.
 //
 // This class only holds the operations which do not modify the tree, see `IdTreeTemplate` for the rest.
-template<size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
+template <size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
 class IdTreeReaderTemplate {
  public:
   static constexpr size_t kOverflowPageLen = OVERFLOW_LEN_T;
-  static constexpr size_t kOverflowEntryLen = 2*sizeof(uint32_t);
+  static constexpr size_t kOverflowEntryLen = 2 * sizeof(uint32_t);
   static constexpr size_t kOverflowEntries = kOverflowPageLen / kOverflowEntryLen;
   static constexpr size_t kNodeEntries = NODE_ENTRIES_T;
   // Number of entries in the leaves of a 2 level block.
@@ -116,7 +116,8 @@ class IdTreeReaderTemplate {
   // Nodes are accessed without bound checks: corrupted pointers inside the tree are undefined behavior.
   uint32_t Get(uint32_t id) const;
 
-  using Scanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<const uint32_t> val)>;
+  using Scanner =
+      absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<const uint32_t> val)>;
   // Scan the table in ascending order and call `scanner` with contiguous chunks of ids and values.
   // If `scanner` returns false then stop the scan.
   // `scanner` must ignore any id where corresponding value is zero.
@@ -159,7 +160,8 @@ class IdTreeReaderTemplate {
   std::string DebugString() const;
 
  private:
-  IdTreeReaderTemplate(IdTreeMetadata& meta, IdTreeStorage& storage) : meta_(meta), storage_(&storage) {}
+  IdTreeReaderTemplate(IdTreeMetadata& meta, IdTreeStorage& storage)
+      : meta_(meta), storage_(&storage) {}
 
  protected:
   // Higher layers must serialize calls to the modifying methods of `IdTreeTemplate` to avoid race conditions.
@@ -170,13 +172,14 @@ class IdTreeReaderTemplate {
 // The extended set of operations on an IdTree, which modify it.
 // It only groups the modifying methods for readability: it must not add data members nor override methods,
 // so any reader can be viewed as one with `From`.
-template<size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
+template <size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
 class IdTreeTemplate : public IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_T> {
  public:
   using Reader = IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_T>;
   static IdTreeTemplate& From(Reader& reader) { return static_cast<IdTreeTemplate&>(reader); }
 
-  using WriteScanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<uint32_t> val)>;
+  using WriteScanner =
+      absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<uint32_t> val)>;
   // Same as `Scan` but the values can be overwritten.
   void UnsafeScan(WriteScanner scanner) const;
 

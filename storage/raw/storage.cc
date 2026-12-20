@@ -19,7 +19,9 @@ size_t AlignUp(size_t value, size_t align) { return (value + align - 1) / align 
 
 }  // namespace
 
-absl::StatusOr<char*> RawStorage::TreeStorage::Read(size_t at, size_t len) const { return handle_->Read(at, len); }
+absl::StatusOr<char*> RawStorage::TreeStorage::Read(size_t at, size_t len) const {
+  return handle_->Read(at, len);
+}
 
 absl::StatusOr<uint32_t> RawStorage::TreeStorage::Write(const char* buf, size_t len, size_t align) {
   return handle_->SafeWrite(buf, len, align);
@@ -28,7 +30,9 @@ absl::StatusOr<uint32_t> RawStorage::TreeStorage::Write(const char* buf, size_t 
 RawStorage::RawStorage(MmapHandle handle) : handle_(std::move(handle)), tree_storage_(&handle_) {}
 
 RawStorage::RawStorage(RawStorage&& other) noexcept
-    : handle_(std::move(other.handle_)), tree_table_(std::move(other.tree_table_)), tree_storage_(&handle_) {
+    : handle_(std::move(other.handle_)),
+      tree_table_(std::move(other.tree_table_)),
+      tree_storage_(&handle_) {
   other.tree_table_.reset();
 }
 
@@ -56,7 +60,8 @@ absl::StatusOr<std::optional<IdTreeTable>> RawStorage::ReadTreeTable(const MmapH
   const uint32_t len = reinterpret_cast<const MemoryIdTreeTable*>(*header)->total_blob_len;
   absl::StatusOr<char*> blob = handle.Read(kTreeTableOffset, len);
   if (!blob.ok()) {
-    return absl::DataLossError(absl::StrCat("the idtree table does not fit in the file: ", blob.status().message()));
+    return absl::DataLossError(
+        absl::StrCat("the idtree table does not fit in the file: ", blob.status().message()));
   }
   return ReadIdTreeTableFrom(*blob);
 }
@@ -86,13 +91,15 @@ void RawStorage::Scan(const IdTreeReader& tree, Scanner scanner) const {
   std::vector<char*> blobs;
   tree.Scan([&](std::span<const uint32_t> ids, std::span<const uint32_t> vals) {
     blobs.resize(vals.size());
-    std::ranges::transform(vals, blobs.begin(),
-                           [this](uint32_t val) { return val == 0 ? nullptr : handle_.OffsetToAddr(val); });
+    std::ranges::transform(vals, blobs.begin(), [this](uint32_t val) {
+      return val == 0 ? nullptr : handle_.OffsetToAddr(val);
+    });
     return scanner(ids, blobs);
   });
 }
 
-absl::StatusOr<uint32_t> RawStorage::InsertBlob(const IdTreeReader& tree, const char* buf, size_t len) {
+absl::StatusOr<uint32_t> RawStorage::InsertBlob(const IdTreeReader& tree, const char* buf,
+                                                size_t len) {
   if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
   ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
   IdTreeReader writable = tree;
@@ -101,7 +108,8 @@ absl::StatusOr<uint32_t> RawStorage::InsertBlob(const IdTreeReader& tree, const 
   return id;
 }
 
-absl::Status RawStorage::InsertBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len) {
+absl::Status RawStorage::InsertBlob(const IdTreeReader& tree, uint32_t key, const char* buf,
+                                    size_t len) {
   if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
   ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
   IdTreeReader writable = tree;
@@ -128,10 +136,12 @@ absl::Status UnsafeRawStorage::CreateIdTrees(const std::vector<std::string>& nam
     ABSL_RETURN_IF_ERROR(InitIdTreeTable(len, names).status());
     // The table must be the first blob: it is written empty, the trees are added below.
     ABSL_ASSIGN_OR_RETURN(const std::vector<char> blob, InitIdTreeTable(len, {}));
-    ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(blob.data(), blob.size(), alignof(IdTreeMetadata)));
+    ABSL_ASSIGN_OR_RETURN(const uint32_t offset,
+                          handle_.SafeWrite(blob.data(), blob.size(), alignof(IdTreeMetadata)));
     if (offset != kTreeTableOffset) {
       ABSL_RETURN_IF_ERROR(handle_.UnsafeClear(offset, blob.size()));
-      return absl::InternalError(absl::StrCat("the idtree table was written at ", offset, " instead of ", kTreeTableOffset));
+      return absl::InternalError(absl::StrCat("the idtree table was written at ", offset,
+                                              " instead of ", kTreeTableOffset));
     }
     ABSL_ASSIGN_OR_RETURN(tree_table_, ReadTreeTable(handle_));
   }
@@ -166,8 +176,8 @@ absl::Status UnsafeRawStorage::DeleteIdTrees(const std::vector<std::string>& nam
   return WriteTreeTable(blob);
 }
 
-absl::Status UnsafeRawStorage::UpdateBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len,
-                                          size_t old_len) {
+absl::Status UnsafeRawStorage::UpdateBlob(const IdTreeReader& tree, uint32_t key, const char* buf,
+                                          size_t len, size_t old_len) {
   if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
   const uint32_t old_offset = tree.Get(key);
   if (old_offset == 0) return absl::NotFoundError(absl::StrCat("id ", key, " not found"));

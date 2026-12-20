@@ -54,16 +54,19 @@ absl::Status Compaction::Copy(RawStorage& dest) {
   if (!source_.tree_table_.has_value()) return absl::OkStatus();
 
   // The table is copied as-is (same size, ids and names), the tree pointers are rewritten by `CopyTree`.
-  ABSL_ASSIGN_OR_RETURN(char* table, source_.handle_.Read(RawStorage::kTreeTableOffset, sizeof(MemoryIdTreeTable)));
+  ABSL_ASSIGN_OR_RETURN(
+      char* table, source_.handle_.Read(RawStorage::kTreeTableOffset, sizeof(MemoryIdTreeTable)));
   const uint32_t table_len = reinterpret_cast<const MemoryIdTreeTable*>(table)->total_blob_len;
   ABSL_ASSIGN_OR_RETURN(table, source_.handle_.Read(RawStorage::kTreeTableOffset, table_len));
-  ABSL_ASSIGN_OR_RETURN(const uint32_t at, dest.handle_.SafeWrite(table, table_len, alignof(IdTreeMetadata)));
+  ABSL_ASSIGN_OR_RETURN(const uint32_t at,
+                        dest.handle_.SafeWrite(table, table_len, alignof(IdTreeMetadata)));
   if (at != RawStorage::kTreeTableOffset) {
-    return absl::InternalError(
-        absl::StrCat("the idtree table was written at ", at, " instead of ", RawStorage::kTreeTableOffset));
+    return absl::InternalError(absl::StrCat("the idtree table was written at ", at, " instead of ",
+                                            RawStorage::kTreeTableOffset));
   }
   ABSL_ASSIGN_OR_RETURN(dest.tree_table_, RawStorage::ReadTreeTable(dest.handle_));
-  if (!dest.tree_table_.has_value()) return absl::DataLossError("the copied idtree table cannot be read back");
+  if (!dest.tree_table_.has_value())
+    return absl::DataLossError("the copied idtree table cannot be read back");
 
   std::vector<uint32_t> tree_ids;
   for (const auto& [name, id] : source_.tree_table_->TableNames()) tree_ids.push_back(id);
@@ -79,7 +82,8 @@ absl::Status Compaction::CopyTree(uint32_t tree_id, RawStorage& dest) {
   ABSL_ASSIGN_OR_RETURN(const IdTreeReader tree, source_.Reader(tree_id));
   ABSL_ASSIGN_OR_RETURN(const IdTree::PositionIndependentIdTree compacted, tree.Compact());
   const std::vector<char>& buffer = compacted.buffer;
-  ABSL_ASSIGN_OR_RETURN(const uint32_t at, dest.handle_.SafeWrite(buffer.data(), buffer.size(), IdTree::kBlockAlign));
+  ABSL_ASSIGN_OR_RETURN(const uint32_t at,
+                        dest.handle_.SafeWrite(buffer.data(), buffer.size(), IdTree::kBlockAlign));
   ABSL_ASSIGN_OR_RETURN(char* written, dest.handle_.Read(at, buffer.size()));
   ABSL_RETURN_IF_ERROR(compacted.WriteData(written, at));
   return compacted.WriteMetadata(dest.tree_table_->WritableMetadata(tree_id), at);
@@ -109,7 +113,8 @@ absl::StatusOr<uint32_t> Compaction::MoveBlob(uint32_t tree_id, uint32_t offset,
   ABSL_ASSIGN_OR_RETURN(char* blob, source_.handle_.Read(offset, 0));
   ABSL_ASSIGN_OR_RETURN(const size_t len, len_->Len(tree_id, blob));
   if (len == 0 || !source_.handle_.Read(offset, len).ok()) {
-    return absl::DataLossError(absl::StrCat("blob at ", offset, " of idtree ", tree_id, " has an invalid length ", len));
+    return absl::DataLossError(
+        absl::StrCat("blob at ", offset, " of idtree ", tree_id, " has an invalid length ", len));
   }
   ABSL_ASSIGN_OR_RETURN(const uint32_t moved_to, dest.handle_.SafeWrite(blob, len, 0));
   moved.emplace(offset, moved_to);

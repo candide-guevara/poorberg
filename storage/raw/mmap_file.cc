@@ -68,7 +68,8 @@ absl::StatusOr<std::array<uint8_t, 16>> ComputeHash(const MmapFileHeader& header
   return hash;
 }
 
-absl::Status ValidateHeader(const MmapFileHeader& header, size_t file_size, absl::string_view path) {
+absl::Status ValidateHeader(const MmapFileHeader& header, size_t file_size,
+                            absl::string_view path) {
   if (header.magic_number != K_MAGIC_NUMBER) {
     return absl::DataLossError(absl::StrCat("bad magic number in '", path, "'"));
   }
@@ -111,11 +112,14 @@ class FdCloser {
 // address range (no memory is allocated), maps the file over its aligned part and releases the rest.
 void* MapAligned(int fd) {
   const size_t reserved_len = K_MAX_FILE_SIZE + K_MAPPING_ALIGN;
-  void* reserved = mmap(nullptr, reserved_len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  void* reserved =
+      mmap(nullptr, reserved_len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   if (reserved == MAP_FAILED) return MAP_FAILED;
   char* const start = static_cast<char*>(reserved);
-  char* const aligned = reinterpret_cast<char*>(AlignUp(reinterpret_cast<uintptr_t>(start), K_MAPPING_ALIGN));
-  void* addr = mmap(aligned, K_MAX_FILE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0);
+  char* const aligned =
+      reinterpret_cast<char*>(AlignUp(reinterpret_cast<uintptr_t>(start), K_MAPPING_ALIGN));
+  void* addr =
+      mmap(aligned, K_MAX_FILE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0);
   if (addr == MAP_FAILED) {
     const int error = errno;
     munmap(reserved, reserved_len);
@@ -190,8 +194,8 @@ absl::Status MmapHandle::CheckBlobRange(size_t at, size_t len) const {
   ABSL_RETURN_IF_ERROR(CheckOpen());
   if (at < kHeaderLen || at > header_->write_head || len > header_->write_head - at) {
     return absl::OutOfRangeError(absl::StrCat("range [", at, ", ", at, "+", len,
-                                              ") is outside of the blob region [", kHeaderLen,
-                                              ", ", header_->write_head, ")"));
+                                              ") is outside of the blob region [", kHeaderLen, ", ",
+                                              header_->write_head, ")"));
   }
   return absl::OkStatus();
 }
@@ -340,7 +344,8 @@ absl::StatusOr<MmapHandle> Open(absl::string_view path) {
   if (is_new) {
     file_size = MmapFileHeader::kMaxChunkLen;
     if (ftruncate(fd_mmap.get(), file_size) != 0) return ErrnoStatus("cannot size", fs_path);
-  } else if (file_size < kHeaderLen || file_size > K_MAX_FILE_SIZE) {
+  }
+  else if (file_size < kHeaderLen || file_size > K_MAX_FILE_SIZE) {
     return absl::DataLossError(absl::StrCat("'", fs_path, "' has an invalid size ", file_size));
   }
 
@@ -362,7 +367,8 @@ absl::StatusOr<MmapHandle> Open(absl::string_view path) {
     };
     ABSL_ASSIGN_OR_RETURN(header->md5_hash, ComputeHash(*header));
     if (msync(addr, kHeaderLen, MS_SYNC) != 0) return ErrnoStatus("cannot msync", fs_path);
-  } else {
+  }
+  else {
     ABSL_RETURN_IF_ERROR(ValidateHeader(*header, file_size, fs_path));
   }
 

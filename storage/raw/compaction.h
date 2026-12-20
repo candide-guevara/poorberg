@@ -60,7 +60,8 @@ class Compaction {
   // Copies the blobs of a tree written by `CopyTree` and points the tree to them.
   absl::Status MoveBlobs(uint32_t tree_id, RawStorage& dest, MovedBlobs& moved);
   // Returns the offset in `dest` of the blob at `offset` in `source_`.
-  absl::StatusOr<uint32_t> MoveBlob(uint32_t tree_id, uint32_t offset, RawStorage& dest, MovedBlobs& moved);
+  absl::StatusOr<uint32_t> MoveBlob(uint32_t tree_id, uint32_t offset, RawStorage& dest,
+                                    MovedBlobs& moved);
 
   BlobLen* const len_;
   const std::string path_;

@@ -54,7 +54,8 @@ class RawStorage {
   absl::StatusOr<char*> ReadBlob(const IdTreeReader& tree, uint32_t id) const;
 
   // Removed ids are passed with a nullptr blob.
-  using Scanner = absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<char* const> blob)>;
+  using Scanner =
+      absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<char* const> blob)>;
   // Scan the idtree in ascending order and call `scanner` with chunks.
   // If `scanner` returns false then stop the scan.
   void Scan(const IdTreeReader& tree, Scanner scanner) const;
@@ -109,7 +110,9 @@ class RawStorage {
 // so any `RawStorage` can be viewed as one with `From`.
 class UnsafeRawStorage : public RawStorage {
  public:
-  static UnsafeRawStorage& From(RawStorage& storage) { return static_cast<UnsafeRawStorage&>(storage); }
+  static UnsafeRawStorage& From(RawStorage& storage) {
+    return static_cast<UnsafeRawStorage&>(storage);
+  }
 
   // Allocates `IdTreeMetadata.ovrflw_ptr` before writing the table so that every tree in the table has one.
   // If `new_file` is set, allocates the space needed for the `MemoryIdTreeTable` with
@@ -131,12 +134,14 @@ class UnsafeRawStorage : public RawStorage {
   // Returns NOT_FOUND if `key` does not exist (or was removed), INVALID_ARGUMENT if `len` is zero.
   // If an error is returned the tree is unchanged and the space written for `buf` is cleared.
   // Failing to clear the old blob only leaks its space until the next compaction, it is not an error.
-  absl::Status UpdateBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len, size_t old_len);
+  absl::Status UpdateBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len,
+                          size_t old_len);
 
  private:
   // Replaces the `MemoryIdTreeTable` blob in place and reads it back.
   absl::Status WriteTreeTable(const std::vector<char>& blob);
 };
-static_assert(sizeof(UnsafeRawStorage) == sizeof(RawStorage), "UnsafeRawStorage must not add data members");
+static_assert(sizeof(UnsafeRawStorage) == sizeof(RawStorage),
+              "UnsafeRawStorage must not add data members");
 
 }  // namespace poorberg::storage

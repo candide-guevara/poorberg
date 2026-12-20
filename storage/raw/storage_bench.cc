@@ -52,7 +52,8 @@ constexpr size_t kRandomIds = size_t{1} << 20;
 const char kTreeName[] = "blobs";
 
 // A blob sum cannot overflow 32 bits, which halves the vector widening work compared to 64 bit sums.
-static_assert(kMaxBlobLen * std::numeric_limits<unsigned char>::max() <= std::numeric_limits<uint32_t>::max());
+static_assert(kMaxBlobLen * std::numeric_limits<unsigned char>::max() <=
+              std::numeric_limits<uint32_t>::max());
 uint64_t Sum(const void* blob, size_t len) {
   const auto* bytes = static_cast<const unsigned char*>(blob);
   uint32_t sum = 0;
@@ -77,7 +78,8 @@ const std::string& DataDir() {
 
 void Exec(sqlite3* db, const char* sql) {
   char* error = nullptr;
-  if (sqlite3_exec(db, sql, nullptr, nullptr, &error) != SQLITE_OK) LOG(FATAL) << sql << ": " << error;
+  if (sqlite3_exec(db, sql, nullptr, nullptr, &error) != SQLITE_OK)
+    LOG(FATAL) << sql << ": " << error;
 }
 
 sqlite3_stmt* Prepare(sqlite3* db, const char* sql) {
@@ -123,7 +125,8 @@ struct Dataset {
       CHECK_OK(UnsafeRawStorage::From(*storage).CreateIdTrees({kTreeName}, true));
       const IdTreeReader tree = *storage->GetByName(kTreeName);
       for (size_t id = 1; id <= entries; ++id) {
-        absl::StatusOr<uint32_t> written = storage->InsertBlob(tree, Blob(id), kPrefixLen + lens[id]);
+        absl::StatusOr<uint32_t> written =
+            storage->InsertBlob(tree, Blob(id), kPrefixLen + lens[id]);
         CHECK_OK(written.status());
         CHECK_EQ(*written, id);
       }
@@ -133,10 +136,12 @@ struct Dataset {
 
   void WriteSqlite() const {
     sqlite3* db = nullptr;
-    CHECK_EQ(sqlite3_open_v2(sqlite_path.c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr),
+    CHECK_EQ(sqlite3_open_v2(sqlite_path.c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
+                             nullptr),
              SQLITE_OK);
-    Exec(db, "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;"
-             "CREATE TABLE blobs(id INTEGER PRIMARY KEY, data BLOB NOT NULL); BEGIN;");
+    Exec(db,
+         "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;"
+         "CREATE TABLE blobs(id INTEGER PRIMARY KEY, data BLOB NOT NULL); BEGIN;");
     sqlite3_stmt* insert = Prepare(db, "INSERT INTO blobs(id, data) VALUES (?1, ?2)");
     for (size_t id = 1; id <= entries; ++id) {
       sqlite3_bind_int64(insert, 1, id);
@@ -203,9 +208,11 @@ class Sqlite {
   static constexpr char kName[] = "sqlite_mmap";
 
   explicit Sqlite(const Dataset& data) {
-    CHECK_EQ(sqlite3_open_v2(data.sqlite_path.c_str(), &db_, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nullptr),
+    CHECK_EQ(sqlite3_open_v2(data.sqlite_path.c_str(), &db_,
+                             SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nullptr),
              SQLITE_OK);
-    Exec(db_, absl::StrCat("PRAGMA mmap_size = ", std::filesystem::file_size(data.sqlite_path), ";").c_str());
+    Exec(db_, absl::StrCat("PRAGMA mmap_size = ", std::filesystem::file_size(data.sqlite_path), ";")
+                  .c_str());
     get_ = Prepare(db_, "SELECT data FROM blobs WHERE id = ?1");
     scan_ = Prepare(db_, "SELECT data FROM blobs ORDER BY id");
   }
@@ -287,7 +294,8 @@ Backend& GetBackend(size_t entries) {
     const Dataset& data = GetDataset(entries);
     backend = std::make_unique<Backend>(data);
     const auto lock = backend->Lock();
-    for (size_t id = 1; id <= entries; ++id) CHECK_EQ(backend->Read(id), uint64_t{data.lens[id]} * kBlobByte);
+    for (size_t id = 1; id <= entries; ++id)
+      CHECK_EQ(backend->Read(id), uint64_t{data.lens[id]} * kBlobByte);
     CHECK_EQ(backend->Scan(), uint64_t{data.total_len} * kBlobByte);
   }
   return *backend;
@@ -320,8 +328,10 @@ void BM_Scan(benchmark::State& state, size_t entries) {
 
 template <typename Backend>
 void Register(const Layout& layout) {
-  const std::string suffix = absl::StrCat("/", layout.name, ":", layout.entries, "/", Backend::kName);
-  benchmark::RegisterBenchmark(absl::StrCat("RandomRead", suffix), BM_RandomRead<Backend>, layout.entries);
+  const std::string suffix =
+      absl::StrCat("/", layout.name, ":", layout.entries, "/", Backend::kName);
+  benchmark::RegisterBenchmark(absl::StrCat("RandomRead", suffix), BM_RandomRead<Backend>,
+                               layout.entries);
   benchmark::RegisterBenchmark(absl::StrCat("Scan", suffix), BM_Scan<Backend>, layout.entries);
 }
 

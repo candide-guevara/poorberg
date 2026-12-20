@@ -5,3 +5,4 @@ PointerAlignment: Left
 BreakBeforeBraces: Custom
 BraceWrapping:
   BeforeElse: true
+ReflowComments: IndentOnly

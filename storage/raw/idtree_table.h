@@ -32,8 +32,8 @@ struct IdTreeMetadata {
   // Strictly positive, never changes and is never re-used (see `MemoryIdTreeTable.next_tree_id`).
   uint16_t id;
   // The number of levels for the tree.
-  uint8_t  levels;
-  uint8_t  flags;
+  uint8_t levels;
+  uint8_t flags;
 };
 static_assert(sizeof(IdTreeMetadata) % sizeof(uint32_t) == 0,
               "IdTreeMetadata size must be alligned");
@@ -62,43 +62,43 @@ static_assert(sizeof(MemoryIdTreeTable) % alignof(IdTreeMetadata) == 0,
 // A view over a `MemoryIdTreeTable` blob, it does not own the memory.
 // Methods taking an `id` refer to `IdTreeMetadata.id`, it panics if the id does not exist.
 class IdTreeTable {
-  public:
-   IdTreeMetadata& WritableMetadata(uint32_t id);
-   absl::string_view TableName(uint32_t id) const;
-   const IdTreeMetadata& Metadata(uint32_t id) const;
-   // Maps table names to their id.
-   const absl::flat_hash_map<absl::string_view, uint32_t>& TableNames() const;
+ public:
+  IdTreeMetadata& WritableMetadata(uint32_t id);
+  absl::string_view TableName(uint32_t id) const;
+  const IdTreeMetadata& Metadata(uint32_t id) const;
+  // Maps table names to their id.
+  const absl::flat_hash_map<absl::string_view, uint32_t>& TableNames() const;
 
-   // These operations cannot be done "in-place" since they may invalidate the positions of other elements in the blob.
-   // For this reasons, they return a brand new blob to be written when it is safe (aka ALL previous references
-   // to the metadata or name entries must have been dropped)..
-   // The new blob has the same `total_blob_len`, this object is NOT modified.
-   //
-   // New tables get `next_tree_id`, which is then incremented: ids of deleted tables are never re-used.
-   // Returns INVALID_ARGUMENT if the name is empty or contains '\0'.
-   // Returns ALREADY_EXISTS if the name is taken.
-   // Returns FAILED_PRECONDITION if the new table does not fit in the blob.
-   // Returns RESOURCE_EXHAUSTED if all the ids up to `kMaxTreeId` have been used.
-   absl::StatusOr<std::vector<char>> AddTable(absl::string_view name) const;
-   // Returns NOT_FOUND if there is no table with that name.
-   absl::StatusOr<std::vector<char>> DelTable(absl::string_view name) const;
+  // These operations cannot be done "in-place" since they may invalidate the positions of other elements in the blob.
+  // For this reasons, they return a brand new blob to be written when it is safe (aka ALL previous references
+  // to the metadata or name entries must have been dropped)..
+  // The new blob has the same `total_blob_len`, this object is NOT modified.
+  //
+  // New tables get `next_tree_id`, which is then incremented: ids of deleted tables are never re-used.
+  // Returns INVALID_ARGUMENT if the name is empty or contains '\0'.
+  // Returns ALREADY_EXISTS if the name is taken.
+  // Returns FAILED_PRECONDITION if the new table does not fit in the blob.
+  // Returns RESOURCE_EXHAUSTED if all the ids up to `kMaxTreeId` have been used.
+  absl::StatusOr<std::vector<char>> AddTable(absl::string_view name) const;
+  // Returns NOT_FOUND if there is no table with that name.
+  absl::StatusOr<std::vector<char>> DelTable(absl::string_view name) const;
 
-  private:
-    friend absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf);
+ private:
+  friend absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf);
 
-    IdTreeTable() = default;
-    // Linear scan: there are at most a few thousand tables.
-    size_t IndexOf(uint32_t id) const;
+  IdTreeTable() = default;
+  // Linear scan: there are at most a few thousand tables.
+  size_t IndexOf(uint32_t id) const;
 
-    // Logically const: not marked `const` only so that the object can be re-assigned
-    // after a new blob has been written and read back.
-    //
-    // Points to the start of the tree table blob.
-    MemoryIdTreeTable* metadata_blob_ = nullptr;
-    std::span<IdTreeMetadata> metadata_view_;
-    // Same order as `metadata_view_`.
-    std::vector<absl::string_view> names_;
-    absl::flat_hash_map<absl::string_view, uint32_t> table_names_;
+  // Logically const: not marked `const` only so that the object can be re-assigned
+  // after a new blob has been written and read back.
+  //
+  // Points to the start of the tree table blob.
+  MemoryIdTreeTable* metadata_blob_ = nullptr;
+  std::span<IdTreeMetadata> metadata_view_;
+  // Same order as `metadata_view_`.
+  std::vector<absl::string_view> names_;
+  absl::flat_hash_map<absl::string_view, uint32_t> table_names_;
 };
 
 // Checks that `total_blob_len` is a non-zero multiple of `MemoryIdTreeTable.kMinSize`

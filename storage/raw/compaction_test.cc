@@ -4,8 +4,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <map>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,10 +22,10 @@ namespace {
 using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
 using ::absl_testing::StatusIs;
-using ::testing::UnorderedElementsAre;
-using ::testing::Pair;
 using ::testing::ElementsAreArray;
 using ::testing::IsEmpty;
+using ::testing::Pair;
+using ::testing::UnorderedElementsAre;
 
 const std::string kPrices = "prices";
 const std::string kTrades = "trades";
@@ -76,7 +76,9 @@ TreeIds ReadTreeIds(const std::string& path) {
   return result;
 }
 
-std::string BlobOf(absl::string_view tree, uint32_t i) { return absl::StrCat("blob ", i, " of tree ", tree); }
+std::string BlobOf(absl::string_view tree, uint32_t i) {
+  return absl::StrCat("blob ", i, " of tree ", tree);
+}
 
 class CompactionTest : public ::testing::Test {
  protected:
@@ -124,7 +126,8 @@ class CompactionTest : public ::testing::Test {
     for (uint32_t id = 1; id <= count; ++id) {
       if (id % kRemoveEvery == 0) {
         CHECK_OK(IdTree::From(*tree).Remove(id));
-      } else {
+      }
+      else {
         kept.push_back(id);
       }
     }

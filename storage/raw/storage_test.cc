@@ -19,9 +19,9 @@ namespace {
 using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
 using ::absl_testing::StatusIs;
-using ::testing::UnorderedElementsAre;
-using ::testing::Pair;
 using ::testing::IsEmpty;
+using ::testing::Pair;
+using ::testing::UnorderedElementsAre;
 
 const std::string kPrices = "prices";
 const std::string kTrades = "trades";
@@ -92,7 +92,8 @@ class StorageTest : public ::testing::Test {
     return *id;
   }
 
-  static std::string Read(const RawStorage& storage, const IdTreeReader& tree, uint32_t id, size_t len) {
+  static std::string Read(const RawStorage& storage, const IdTreeReader& tree, uint32_t id,
+                          size_t len) {
     absl::StatusOr<char*> blob = storage.ReadBlob(tree, id);
     CHECK_OK(blob.status());
     return std::string(*blob, len);
@@ -114,9 +115,11 @@ TEST_F(StorageTest, CreateIdTreesChecksNewFile) {
   RawStorage raw = OpenOrDie();
   UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
   MmapHandle::Scope scope = storage.WriteScope(false);
-  EXPECT_THAT(storage.CreateIdTrees({kPrices}, false), StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_THAT(storage.CreateIdTrees({kPrices}, false),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
   ASSERT_THAT(storage.CreateIdTrees({kPrices}, true), IsOk());
-  EXPECT_THAT(storage.CreateIdTrees({kTrades}, true), StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_THAT(storage.CreateIdTrees({kTrades}, true),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
   EXPECT_THAT(storage.GetByName(kTrades), StatusIs(absl::StatusCode::kNotFound));
 }
 
@@ -124,8 +127,10 @@ TEST_F(StorageTest, InvalidNamesLeaveTheFileEmpty) {
   RawStorage raw = OpenOrDie();
   UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
   MmapHandle::Scope scope = storage.WriteScope(false);
-  EXPECT_THAT(storage.CreateIdTrees({kPrices, kPrices}, true), StatusIs(absl::StatusCode::kInvalidArgument));
-  EXPECT_THAT(storage.CreateIdTrees({kPrices}, false), StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_THAT(storage.CreateIdTrees({kPrices, kPrices}, true),
+              StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(storage.CreateIdTrees({kPrices}, false),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
 }
 
 TEST_F(StorageTest, WritesAndReadsBlobs) {
@@ -149,7 +154,8 @@ TEST_F(StorageTest, WritesAndReadsBlobs) {
   EXPECT_EQ(Read(storage, TreeOf(storage, kPrices), second, kSecondBlob.size()), kSecondBlob);
 
   EXPECT_THAT(storage.ReadBlob(prices, second + 1), StatusIs(absl::StatusCode::kNotFound));
-  EXPECT_THAT(storage.InsertBlob(prices, kFirstBlob.data(), 0), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(storage.InsertBlob(prices, kFirstBlob.data(), 0),
+              StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
 TEST_F(StorageTest, WritesBlobsWithKeys) {
@@ -164,7 +170,8 @@ TEST_F(StorageTest, WritesBlobsWithKeys) {
     ASSERT_THAT(storage.InsertBlob(prices, kKey, kSecondBlob.data(), kSecondBlob.size()), IsOk());
     EXPECT_EQ(Read(storage, prices, kKey, kSecondBlob.size()), kSecondBlob);
     for (uint32_t id = first + 1; id < kKey; ++id) {
-      EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound)) << "id " << id;
+      EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound))
+          << "id " << id;
     }
 
     // A rejected key does not leave its blob behind: the next blob takes its place.
@@ -181,7 +188,8 @@ TEST_F(StorageTest, WritesBlobsWithKeys) {
   MmapHandle::Scope scope = raw.WriteScope(false);
   const IdTreeReader prices = TreeOf(raw, kPrices);
   EXPECT_EQ(Read(raw, prices, kKey, kSecondBlob.size()), kSecondBlob);
-  EXPECT_THAT(raw.InsertBlob(prices, kSecondBlob.data(), kSecondBlob.size()), IsOkAndHolds(kKey + 2));
+  EXPECT_THAT(raw.InsertBlob(prices, kSecondBlob.data(), kSecondBlob.size()),
+              IsOkAndHolds(kKey + 2));
 }
 
 TEST_F(StorageTest, UpdatesBlobs) {
@@ -193,7 +201,9 @@ TEST_F(StorageTest, UpdatesBlobs) {
   const uint32_t second = Write(storage, prices, kSecondBlob);
   const char* const old_blob = *storage.ReadBlob(prices, first);
 
-  ASSERT_THAT(storage.UpdateBlob(prices, first, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()), IsOk());
+  ASSERT_THAT(
+      storage.UpdateBlob(prices, first, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()),
+      IsOk());
   EXPECT_EQ(Read(storage, prices, first, kSecondBlob.size()), kSecondBlob);
   EXPECT_EQ(Read(storage, prices, second, kSecondBlob.size()), kSecondBlob);
   // The old blob is cleared, its space is re-used by the next blob that fits.
@@ -209,7 +219,8 @@ TEST_F(StorageTest, UpdateBlobErrorsLeaveTheTreeUnchanged) {
   const uint32_t first = Write(storage, prices, kFirstBlob);
   const char* const next_free = *storage.ReadBlob(prices, first) + kFirstBlob.size();
 
-  EXPECT_THAT(storage.UpdateBlob(prices, first + 1, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()),
+  EXPECT_THAT(storage.UpdateBlob(prices, first + 1, kSecondBlob.data(), kSecondBlob.size(),
+                                 kFirstBlob.size()),
               StatusIs(absl::StatusCode::kNotFound));
   EXPECT_THAT(storage.UpdateBlob(prices, first, kSecondBlob.data(), 0, kFirstBlob.size()),
               StatusIs(absl::StatusCode::kInvalidArgument));
@@ -231,7 +242,8 @@ TEST_F(StorageTest, PersistsAcrossReopen) {
   MmapHandle::Scope scope = storage.WriteScope(false);
   const IdTreeReader prices = TreeOf(storage, kPrices);
   EXPECT_EQ(Read(storage, prices, id, kFirstBlob.size()), kFirstBlob);
-  EXPECT_THAT(storage.InsertBlob(prices, kSecondBlob.data(), kSecondBlob.size()), IsOkAndHolds(id + 1));
+  EXPECT_THAT(storage.InsertBlob(prices, kSecondBlob.data(), kSecondBlob.size()),
+              IsOkAndHolds(id + 1));
 }
 
 TEST_F(StorageTest, AddsTreesToExistingFile) {
@@ -243,10 +255,12 @@ TEST_F(StorageTest, AddsTreesToExistingFile) {
   ASSERT_THAT(storage.CreateIdTrees({kTrades}, false), IsOk());
   EXPECT_EQ(Read(storage, TreeOf(storage, kPrices), id, kFirstBlob.size()), kFirstBlob);
   const IdTreeReader trades = TreeOf(storage, kTrades);
-  EXPECT_EQ(Read(storage, trades, Write(storage, trades, kSecondBlob), kSecondBlob.size()), kSecondBlob);
+  EXPECT_EQ(Read(storage, trades, Write(storage, trades, kSecondBlob), kSecondBlob.size()),
+            kSecondBlob);
 
   // Nothing is added if one of the names is taken.
-  EXPECT_THAT(storage.CreateIdTrees({kQuotes, kPrices}, false), StatusIs(absl::StatusCode::kAlreadyExists));
+  EXPECT_THAT(storage.CreateIdTrees({kQuotes, kPrices}, false),
+              StatusIs(absl::StatusCode::kAlreadyExists));
   EXPECT_THAT(storage.GetByName(kQuotes), StatusIs(absl::StatusCode::kNotFound));
   ASSERT_THAT(storage.CreateIdTrees({}, false), IsOk());
 }
@@ -267,7 +281,8 @@ TEST_F(StorageTest, FullTableIsFailedPrecondition) {
   UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
   MmapHandle::Scope scope = storage.WriteScope(false);
   const std::string too_long(MemoryIdTreeTable::kMinSize, 'a');
-  EXPECT_THAT(storage.CreateIdTrees({too_long}, false), StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_THAT(storage.CreateIdTrees({too_long}, false),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
   EXPECT_THAT(storage.GetByName(kPrices), IsOk());
 }
 
@@ -326,7 +341,8 @@ TEST_F(StorageTest, ScansGrownTreeWithRemovedIds) {
   // Enough blobs to outgrow the overflow page, so removed ids keep their slot.
   const uint32_t count = IdTree::kOverflowEntries + IdTree::kNodeEntries;
   for (uint32_t i = 1; i <= count; ++i) {
-    ASSERT_THAT(storage.InsertBlob(prices, reinterpret_cast<const char*>(&i), sizeof(i)), IsOkAndHolds(i));
+    ASSERT_THAT(storage.InsertBlob(prices, reinterpret_cast<const char*>(&i), sizeof(i)),
+                IsOkAndHolds(i));
   }
   for (uint32_t id = kRemoveEvery; id <= count; id += kRemoveEvery) {
     ASSERT_THAT(IdTree::From(prices).Remove(id), IsOk());
@@ -350,7 +366,8 @@ TEST_F(StorageTest, ScansGrownTreeWithRemovedIds) {
   EXPECT_EQ(expected, count + 1);
 
   int calls = 0;
-  storage.Scan(prices, [&](std::span<const uint32_t>, std::span<char* const>) { return ++calls, false; });
+  storage.Scan(prices,
+               [&](std::span<const uint32_t>, std::span<char* const>) { return ++calls, false; });
   EXPECT_EQ(calls, 1);
 }
 
@@ -359,12 +376,13 @@ TEST_F(StorageTest, ScansEmptyTree) {
   UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
   MmapHandle::Scope scope = storage.ReadScope();
   std::vector<uint32_t> scanned;
-  storage.Scan(TreeOf(storage, kPrices), [&](std::span<const uint32_t> ids, std::span<char* const> blobs) {
-    for (size_t i = 0; i < ids.size(); ++i) {
-      if (blobs[i] != nullptr) scanned.push_back(ids[i]);
-    }
-    return true;
-  });
+  storage.Scan(TreeOf(storage, kPrices),
+               [&](std::span<const uint32_t> ids, std::span<char* const> blobs) {
+                 for (size_t i = 0; i < ids.size(); ++i) {
+                   if (blobs[i] != nullptr) scanned.push_back(ids[i]);
+                 }
+                 return true;
+               });
   EXPECT_THAT(scanned, IsEmpty());
 }
 

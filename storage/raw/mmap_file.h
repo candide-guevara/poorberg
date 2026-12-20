@@ -47,8 +47,7 @@ struct MmapFileHeader {
   // `padding` must be zeroed out.
   const std::array<char, 64> padding;
 };
-static_assert(sizeof(MmapFileHeader) == 4096,
-              "MmapFileHeader size must be alligned");
+static_assert(sizeof(MmapFileHeader) == 4096, "MmapFileHeader size must be alligned");
 
 // A memory mapped file to write blobs and manipulate them with zero-copy.
 //
@@ -60,111 +59,115 @@ static_assert(sizeof(MmapFileHeader) == 4096,
 // Note: to reduce memory overhead, this object does NOT keep track of blob boundaries.
 //       that logic belongs the higher layers.
 class MmapHandle {
-  public:
-   // RAII lock over the handle: shared for readers, exclusive for writers.
-   // A `Scope` must not outlive the `MmapHandle` it was created from.
-   class Scope {
-    public:
-     Scope(Scope&& other) noexcept;
-     Scope(const Scope&) = delete;
-     Scope& operator=(const Scope&) = delete;
-     Scope& operator=(Scope&&) = delete;
-     // Releases the lock, flushes to disk first if requested by `WriteScope`.
-     // Panics if the flush fails.
-     ~Scope();
+ public:
+  // RAII lock over the handle: shared for readers, exclusive for writers.
+  // A `Scope` must not outlive the `MmapHandle` it was created from.
+  class Scope {
+   public:
+    Scope(Scope&& other) noexcept;
+    Scope(const Scope&) = delete;
+    Scope& operator=(const Scope&) = delete;
+    Scope& operator=(Scope&&) = delete;
+    // Releases the lock, flushes to disk first if requested by `WriteScope`.
+    // Panics if the flush fails.
+    ~Scope();
 
-    private:
-     friend class MmapHandle;
-     enum class Mode { kRead, kWrite, kWriteFlush };
-     Scope(MmapHandle* handle, Mode mode) : handle_(handle), mode_(mode) {}
+   private:
+    friend class MmapHandle;
+    enum class Mode { kRead, kWrite, kWriteFlush };
+    Scope(MmapHandle* handle, Mode mode) : handle_(handle), mode_(mode) {}
 
-     MmapHandle* handle_;
-     Mode mode_;
-   };
+    MmapHandle* handle_;
+    Mode mode_;
+  };
 
-   MmapHandle(MmapHandle&& other) noexcept;
-   MmapHandle(const MmapHandle&) = delete;
-   MmapHandle& operator=(const MmapHandle&) = delete;
-   MmapHandle& operator=(MmapHandle&&) = delete;
-   // Calls `Close()` and panics on errors.
-   ~MmapHandle();
+  MmapHandle(MmapHandle&& other) noexcept;
+  MmapHandle(const MmapHandle&) = delete;
+  MmapHandle& operator=(const MmapHandle&) = delete;
+  MmapHandle& operator=(MmapHandle&&) = delete;
+  // Calls `Close()` and panics on errors.
+  ~MmapHandle();
 
-   Scope ReadScope() ABSL_LOCKS_EXCLUDED(mu_);
-   // Sets `has_writes_`.
-   Scope WriteScope(bool end_scope_flush) ABSL_LOCKS_EXCLUDED(mu_);
+  Scope ReadScope() ABSL_LOCKS_EXCLUDED(mu_);
+  // Sets `has_writes_`.
+  Scope WriteScope(bool end_scope_flush) ABSL_LOCKS_EXCLUDED(mu_);
 
-   // Returns OUT_OF_RANGE unless `[at, at+len)` is within the blob region `[sizeof(MmapFileHeader), write_head)`.
-   absl::StatusOr<char*> Read(size_t at, size_t len) const ABSL_SHARED_LOCKS_REQUIRED(mu_);
+  // Returns OUT_OF_RANGE unless `[at, at+len)` is within the blob region `[sizeof(MmapFileHeader), write_head)`.
+  absl::StatusOr<char*> Read(size_t at, size_t len) const ABSL_SHARED_LOCKS_REQUIRED(mu_);
 
-   // Write methods will return the start offset at which the blob was written.
-   // If padding was added, this is the offset AFTER the padding.
+  // Write methods will return the start offset at which the blob was written.
+  // If padding was added, this is the offset AFTER the padding.
 
-   // Writes `buf`, may add zeroed-out padding to make sure the buffer is written to the specified allignment.
-   // `align` must be a power of 2 no larger than the page size (0 means no alignment).
-   // `buf` may be written to a hole or the appended at then, callers must NOT assume data will always be appended.
-   // Returns FAILED_PRECONDITION if blob is larger than `MmapFileHeader.kMaxChunkLen`.
-   // Returns FAILED_PRECONDITION if writing past K_MAX_FILE_SIZE.
-   //
-   // This method is "safe" because existing pointers are still valid, no data was moved.
-   // Implementations should record the write in `MmapFileHeader` as the LAST step of the process.
-   absl::StatusOr<uint32_t> SafeWrite(const char* buf, size_t len, size_t align) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
+  // Writes `buf`, may add zeroed-out padding to make sure the buffer is written to the specified allignment.
+  // `align` must be a power of 2 no larger than the page size (0 means no alignment).
+  // `buf` may be written to a hole or the appended at then, callers must NOT assume data will always be appended.
+  // Returns FAILED_PRECONDITION if blob is larger than `MmapFileHeader.kMaxChunkLen`.
+  // Returns FAILED_PRECONDITION if writing past K_MAX_FILE_SIZE.
+  //
+  // This method is "safe" because existing pointers are still valid, no data was moved.
+  // Implementations should record the write in `MmapFileHeader` as the LAST step of the process.
+  absl::StatusOr<uint32_t> SafeWrite(const char* buf, size_t len, size_t align)
+      ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
 
-   // Write in place.
-   // There is NO safety here: the write can overflow to other blobs.
-   // Higler layers MUST make sure pointers to the overwritten region are invalidated.
-   // Returns OUT_OF_RANGE if writing outside of the blob region.
-   absl::StatusOr<uint32_t> UnsafeWrite(const char* buf, size_t at, size_t len) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
+  // Write in place.
+  // There is NO safety here: the write can overflow to other blobs.
+  // Higler layers MUST make sure pointers to the overwritten region are invalidated.
+  // Returns OUT_OF_RANGE if writing outside of the blob region.
+  absl::StatusOr<uint32_t> UnsafeWrite(const char* buf, size_t at, size_t len)
+      ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
 
-   // Marks a segment of the file as free so it may be re-used.
-   // Zeroes out the cleared segment.
-   // Higler layers MUST make sure pointers to the cleared region are invalidated.
-   // Returns OUT_OF_RANGE if clearing outside of the blob region.
-   absl::Status UnsafeClear(size_t at, size_t len) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
+  // Marks a segment of the file as free so it may be re-used.
+  // Zeroes out the cleared segment.
+  // Higler layers MUST make sure pointers to the cleared region are invalidated.
+  // Returns OUT_OF_RANGE if clearing outside of the blob region.
+  absl::Status UnsafeClear(size_t at, size_t len) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
 
-   // If `has_writes_` is set:
-   // * Writes `MmapFileHeader.md5_hash`.
-   // * Flushes to disk.
-   //
-   // Sets `header` to nullptr so this object is unusable after the call.
-   // Releases `fd_lock_`;
-   // Returns FAILED_PRECONDITION if already closed.
-   absl::Status Close() ABSL_LOCKS_EXCLUDED(mu_);
+  // If `has_writes_` is set:
+  // * Writes `MmapFileHeader.md5_hash`.
+  // * Flushes to disk.
+  //
+  // Sets `header` to nullptr so this object is unusable after the call.
+  // Releases `fd_lock_`;
+  // Returns FAILED_PRECONDITION if already closed.
+  absl::Status Close() ABSL_LOCKS_EXCLUDED(mu_);
 
-   char* OffsetToAddr(uint32_t offset) const { return base() + offset; }
-   uint32_t AddrToOffset(const char* addr) const { return addr - base(); }
+  char* OffsetToAddr(uint32_t offset) const { return base() + offset; }
+  uint32_t AddrToOffset(const char* addr) const { return addr - base(); }
 
-  private:
-   friend absl::StatusOr<MmapHandle> Open(absl::string_view path);
-   friend class MmapHandleTestPeer;
+ private:
+  friend absl::StatusOr<MmapHandle> Open(absl::string_view path);
+  friend class MmapHandleTestPeer;
 
-   struct Unmapper {
-     void operator()(MmapFileHeader* header) const;
-   };
+  struct Unmapper {
+    void operator()(MmapFileHeader* header) const;
+  };
 
-   MmapHandle(int fd_lock, int fd_mmap, std::string fs_path, MmapFileHeader* header, size_t file_size);
+  MmapHandle(int fd_lock, int fd_mmap, std::string fs_path, MmapFileHeader* header,
+             size_t file_size);
 
-   char* base() const { return reinterpret_cast<char*>(header_.get()); }
-   absl::Status CheckOpen() const;
-   absl::Status CheckBlobRange(size_t at, size_t len) const;
-   // Grows the file (not the mapping) so that it is at least `min_size` bytes.
-   absl::Status EnsureFileSize(size_t min_size) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
-   absl::Status Flush() const;
-   // Returns the offset where a blob was placed inside a hole, or 0 if no hole fits.
-   uint32_t WriteToHole(const char* buf, size_t len, size_t align) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
-   void AddHole(uint32_t at, uint32_t len) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
+  char* base() const { return reinterpret_cast<char*>(header_.get()); }
+  absl::Status CheckOpen() const;
+  absl::Status CheckBlobRange(size_t at, size_t len) const;
+  // Grows the file (not the mapping) so that it is at least `min_size` bytes.
+  absl::Status EnsureFileSize(size_t min_size) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
+  absl::Status Flush() const;
+  // Returns the offset where a blob was placed inside a hole, or 0 if no hole fits.
+  uint32_t WriteToHole(const char* buf, size_t len, size_t align)
+      ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
+  void AddHole(uint32_t at, uint32_t len) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu_);
 
-   // Logically const: not marked `const` only so the move constructor can steal them.
-   // While the object is open and owns its resources these never change; they are
-   // only reset (fds to -1) when ownership ends, by `Close()` or by being moved from.
-   int fd_lock_;
-   int fd_mmap_;
-   std::string fs_path_;
-   // Mutable so `Read` can be const while holding the lock through a `Scope`.
-   mutable absl::Mutex mu_;
-   bool has_writes_ ABSL_GUARDED_BY(mu_);
-   size_t file_size_ ABSL_GUARDED_BY(mu_);
-   // Points to the start of a `K_MAX_FILE_SIZE` virtual memory mapping of the file.
-   std::unique_ptr<MmapFileHeader, Unmapper> header_ ABSL_GUARDED_BY(mu_);
+  // Logically const: not marked `const` only so the move constructor can steal them.
+  // While the object is open and owns its resources these never change; they are
+  // only reset (fds to -1) when ownership ends, by `Close()` or by being moved from.
+  int fd_lock_;
+  int fd_mmap_;
+  std::string fs_path_;
+  // Mutable so `Read` can be const while holding the lock through a `Scope`.
+  mutable absl::Mutex mu_;
+  bool has_writes_ ABSL_GUARDED_BY(mu_);
+  size_t file_size_ ABSL_GUARDED_BY(mu_);
+  // Points to the start of a `K_MAX_FILE_SIZE` virtual memory mapping of the file.
+  std::unique_ptr<MmapFileHeader, Unmapper> header_ ABSL_GUARDED_BY(mu_);
 };
 
 // zero copy: mmap the file and returns a pointer to the struct in memory.

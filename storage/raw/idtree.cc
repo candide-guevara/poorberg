@@ -121,7 +121,8 @@ class Ops {
   // `next_id` cannot move past it, so it is never a valid id.
   static constexpr uint32_t kNoMoreIds = std::numeric_limits<uint32_t>::max();
 
-  Ops(IdTreeMetadata& meta, IdTreeStorage& storage) : m_(meta), s_(storage), base_(storage.Base()) {}
+  Ops(IdTreeMetadata& meta, IdTreeStorage& storage)
+      : m_(meta), s_(storage), base_(storage.Base()) {}
 
   uint32_t* Locate(uint32_t id) const {
     if (id == 0 || id >= m_.next_id) return nullptr;
@@ -130,11 +131,16 @@ class Ops {
     const BlockView ovf = OverflowView();
     if (ovf.ids[0] != 0 && id >= ovf.ids[0]) return FindInOverflow(ovf, id);
     switch (m_.levels) {
-      case 0: return nullptr;
-      case 2: return LocateIn2(id);
-      case 3: return LocateIn3(id);
-      case 4: return LocateIn4(id);
-      default: LOG(FATAL) << "invalid idtree levels " << int{m_.levels};
+      case 0:
+        return nullptr;
+      case 2:
+        return LocateIn2(id);
+      case 3:
+        return LocateIn3(id);
+      case 4:
+        return LocateIn4(id);
+      default:
+        LOG(FATAL) << "invalid idtree levels " << int{m_.levels};
     }
   }
 
@@ -155,15 +161,16 @@ class Ops {
   absl::StatusOr<uint32_t> Add(uint32_t val) {
     const uint32_t id = m_.next_id;
     // Removals from the overflow page free slots, so ids can outgrow `kMaxEntries`.
-    if (id == kNoMoreIds) return absl::ResourceExhaustedError(absl::StrCat("idtree ", m_.id, " has no more ids"));
+    if (id == kNoMoreIds)
+      return absl::ResourceExhaustedError(absl::StrCat("idtree ", m_.id, " has no more ids"));
     ABSL_RETURN_IF_ERROR(Insert(id, val));
     return id;
   }
 
   absl::Status AddWithKey(uint32_t key, uint32_t val) {
     if (key < m_.next_id || key == kNoMoreIds) {
-      return absl::InvalidArgumentError(
-          absl::StrCat("key ", key, " is not in [", m_.next_id, ", ", kNoMoreIds, ") for idtree ", m_.id));
+      return absl::InvalidArgumentError(absl::StrCat("key ", key, " is not in [", m_.next_id, ", ",
+                                                     kNoMoreIds, ") for idtree ", m_.id));
     }
     return Insert(key, val);
   }
@@ -176,13 +183,21 @@ class Ops {
     const size_t tree_count = TreeCount();
     if (tree_count < Capacity(m_.levels)) {
       ABSL_RETURN_IF_ERROR(AppendToTree(tree_count, id, val));
-    } else if (ovf_count < kOvf) {
+    }
+    else if (ovf_count < kOvf) {
       AppendToOverflow(ovf, ovf_count, id, val);
-    } else {
+    }
+    else {
       switch (m_.levels) {
-        case 0: ABSL_RETURN_IF_ERROR(GrowTo2(id, val)); break;
-        case 2: ABSL_RETURN_IF_ERROR(GrowTo3(id, val)); break;
-        case 3: ABSL_RETURN_IF_ERROR(GrowTo4(id, val)); break;
+        case 0:
+          ABSL_RETURN_IF_ERROR(GrowTo2(id, val));
+          break;
+        case 2:
+          ABSL_RETURN_IF_ERROR(GrowTo3(id, val));
+          break;
+        case 3:
+          ABSL_RETURN_IF_ERROR(GrowTo4(id, val));
+          break;
         default:
           return absl::ResourceExhaustedError(
               absl::StrCat("idtree ", m_.id, " is full with ", Tree::kMaxEntries, " entries"));
@@ -195,7 +210,8 @@ class Ops {
   template <typename F>
   void Scan(F&& scanner) const {
     auto emit = [&](uint32_t* ids, uint32_t* vals, size_t count) {
-      return count == 0 || scanner(std::span<const uint32_t>(ids, count), std::span<uint32_t>(vals, count));
+      return count == 0 ||
+             scanner(std::span<const uint32_t>(ids, count), std::span<uint32_t>(vals, count));
     };
     switch (m_.levels) {
       case 2: {
@@ -234,7 +250,8 @@ class Ops {
     const size_t in_tree = std::min(total, Capacity(levels));
     const size_t lower_blocks = (in_tree + kBlock - 1) / kBlock;
     const size_t blocks = levels == 0 ? 0 : levels == 2 ? 1 : 1 + lower_blocks;
-    BufferStorage buffer(AlignUp(OVF, Tree::kBlockAlign) + blocks * AlignUp(Tree::kBlockLen, Tree::kBlockAlign));
+    BufferStorage buffer(AlignUp(OVF, Tree::kBlockAlign) +
+                         blocks * AlignUp(Tree::kBlockLen, Tree::kBlockAlign));
 
     Pit pit;
     pit.meta = source;
@@ -246,10 +263,12 @@ class Ops {
     Ops ops(pit.meta, buffer);
     if (in_tree > 0) {
       pit.meta.node_ptr = ops.WriteFirstEntry(entries[0].first, entries[0].second);
-      for (size_t i = 1; i < in_tree; ++i) CHECK_OK(ops.AppendToTree(i, entries[i].first, entries[i].second));
+      for (size_t i = 1; i < in_tree; ++i)
+        CHECK_OK(ops.AppendToTree(i, entries[i].first, entries[i].second));
     }
     const BlockView ovf = ops.OverflowView();
-    for (size_t i = in_tree; i < total; ++i) AppendToOverflow(ovf, i - in_tree, entries[i].first, entries[i].second);
+    for (size_t i = in_tree; i < total; ++i)
+      AppendToOverflow(ovf, i - in_tree, entries[i].first, entries[i].second);
 
     // Pointers to the chunks / subtrees are in the values of the top block.
     if (levels > 2) {
@@ -262,7 +281,8 @@ class Ops {
   }
 
   std::string DebugString() const {
-    std::string out = absl::StrCat("IdTree id=", m_.id, " levels=", int{m_.levels}, " next_id=", m_.next_id, "\n");
+    std::string out = absl::StrCat("IdTree id=", m_.id, " levels=", int{m_.levels},
+                                   " next_id=", m_.next_id, "\n");
     switch (m_.levels) {
       case 2:
         AppendBlock(out, "  ", Block(m_.node_ptr), m_.node_ptr);
@@ -286,7 +306,8 @@ class Ops {
       }
     }
     const BlockView ovf = OverflowView();
-    absl::StrAppend(&out, "  overflow@", m_.ovrflw_ptr, " ", Entries(ovf, PackedCount(ovf.ids, kOvf)), "\n");
+    absl::StrAppend(&out, "  overflow@", m_.ovrflw_ptr, " ",
+                    Entries(ovf, PackedCount(ovf.ids, kOvf)), "\n");
     return out;
   }
 
@@ -320,7 +341,8 @@ class Ops {
     // Only small test configurations do not fill whole cache lines (see the `IdTree` static_assert).
     if constexpr (kOvf % kLineKeys == 0) {
       k = UpperBoundByLine<kOvf, kLineKeys>(b.ids, id);
-    } else {
+    }
+    else {
       k = UpperBound(b.ids, kOvf, id);
     }
     if (k == 0 || b.ids[k - 1] != id) return nullptr;
@@ -361,7 +383,8 @@ class Ops {
     const BlockView top = Block(top_offset);
     if (m_.levels == 3) {
       top.vals[0] = lower;
-    } else {
+    }
+    else {
       AppendToBlock(top, 0, id, lower);
     }
     return top_offset;
@@ -398,7 +421,8 @@ class Ops {
   }
 
   absl::StatusOr<uint32_t> WriteBlock(const std::vector<uint32_t>& block) {
-    return s_.Write(reinterpret_cast<const char*>(block.data()), Tree::kBlockLen, Tree::kBlockAlign);
+    return s_.Write(reinterpret_cast<const char*>(block.data()), Tree::kBlockLen,
+                    Tree::kBlockAlign);
   }
 
   // Writes a new block containing a single entry at position 0.
@@ -419,7 +443,8 @@ class Ops {
       case 3:
         if (inner != 0) {
           AppendToBlock(ChunkView(top, outer), inner, id, val);
-        } else {
+        }
+        else {
           // The chunk padding (keys) stays zeroed.
           ABSL_ASSIGN_OR_RETURN(const uint32_t chunk, WriteNewBlock(id, val));
           // The chunk pointer must be in place before the key that leads to it.
@@ -430,7 +455,8 @@ class Ops {
       case 4:
         if (inner != 0) {
           AppendToBlock(Block(top.vals[outer]), inner, id, val);
-        } else {
+        }
+        else {
           ABSL_ASSIGN_OR_RETURN(const uint32_t sub, WriteNewBlock(id, val));
           AppendToBlock(top, outer, id, sub);
         }
@@ -522,11 +548,13 @@ class Ops {
 
   static std::string Entries(const BlockView& b, size_t count) {
     std::string out = "{";
-    for (size_t i = 0; i < count; ++i) absl::StrAppend(&out, i == 0 ? "" : " ", b.ids[i], ":", b.vals[i]);
+    for (size_t i = 0; i < count; ++i)
+      absl::StrAppend(&out, i == 0 ? "" : " ", b.ids[i], ":", b.vals[i]);
     return out + "}";
   }
 
-  static void AppendBlock(std::string& out, absl::string_view indent, const BlockView& b, uint32_t offset) {
+  static void AppendBlock(std::string& out, absl::string_view indent, const BlockView& b,
+                          uint32_t offset) {
     const size_t count = PackedCount(b.ids, kBlock);
     absl::StrAppend(&out, indent, "block@", offset, " keys=", Keys(b.keys, N), "\n");
     for (size_t node = 0; node * N < count; ++node) {
@@ -543,10 +571,11 @@ class Ops {
 }  // namespace
 
 template <size_t N, size_t OVF>
-absl::StatusOr<IdTreeReaderTemplate<N, OVF>> IdTreeReaderTemplate<N, OVF>::Create(IdTreeMetadata& meta,
-                                                                                IdTreeStorage& storage) {
+absl::StatusOr<IdTreeReaderTemplate<N, OVF>> IdTreeReaderTemplate<N, OVF>::Create(
+    IdTreeMetadata& meta, IdTreeStorage& storage) {
   if (meta.levels != 0 && meta.levels != 2 && meta.levels != 3 && meta.levels != 4) {
-    return absl::DataLossError(absl::StrCat("idtree ", meta.id, " has invalid levels ", int{meta.levels}));
+    return absl::DataLossError(
+        absl::StrCat("idtree ", meta.id, " has invalid levels ", int{meta.levels}));
   }
   if (meta.next_id == 0 || (meta.levels != 0 && meta.node_ptr == 0)) {
     return absl::DataLossError(absl::StrCat("idtree ", meta.id, " has inconsistent metadata"));
@@ -623,12 +652,13 @@ template <size_t N, size_t OVF>
 absl::StatusOr<typename IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree>
 IdTreeReaderTemplate<N, OVF>::Compact() const {
   std::vector<std::pair<uint32_t, uint32_t>> entries;
-  Ops<N, OVF>(meta_, *storage_).Scan([&](std::span<const uint32_t> ids, std::span<const uint32_t> vals) {
-    for (size_t i = 0; i < ids.size(); ++i) {
-      if (vals[i] != 0) entries.emplace_back(ids[i], vals[i]);
-    }
-    return true;
-  });
+  Ops<N, OVF>(meta_, *storage_)
+      .Scan([&](std::span<const uint32_t> ids, std::span<const uint32_t> vals) {
+        for (size_t i = 0; i < ids.size(); ++i) {
+          if (vals[i] != 0) entries.emplace_back(ids[i], vals[i]);
+        }
+        return true;
+      });
   return Ops<N, OVF>::Build(meta_, entries);
 }
 
@@ -636,10 +666,12 @@ namespace {
 
 absl::Status CheckDestination(uint32_t offset, size_t len, size_t align) {
   if (offset % align != 0) {
-    return absl::InvalidArgumentError(absl::StrCat("offset ", offset, " is not alligned to ", align));
+    return absl::InvalidArgumentError(
+        absl::StrCat("offset ", offset, " is not alligned to ", align));
   }
   if (offset + len > size_t{std::numeric_limits<uint32_t>::max()} + 1) {
-    return absl::OutOfRangeError(absl::StrCat(len, " bytes at offset ", offset, " do not fit in a file"));
+    return absl::OutOfRangeError(
+        absl::StrCat(len, " bytes at offset ", offset, " do not fit in a file"));
   }
   return absl::OkStatus();
 }
@@ -647,8 +679,8 @@ absl::Status CheckDestination(uint32_t offset, size_t len, size_t align) {
 }  // namespace
 
 template <size_t N, size_t OVF>
-absl::Status IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree::WriteMetadata(IdTreeMetadata& dest,
-                                                                                   uint32_t offset) const {
+absl::Status IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree::WriteMetadata(
+    IdTreeMetadata& dest, uint32_t offset) const {
   ABSL_RETURN_IF_ERROR(CheckDestination(offset, buffer.size(), kBlockAlign));
   dest.ovrflw_ptr = meta.ovrflw_ptr + offset;
   dest.node_ptr = meta.levels == 0 ? 0 : meta.node_ptr + offset;
@@ -659,8 +691,8 @@ absl::Status IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree::WriteMetad
 }
 
 template <size_t N, size_t OVF>
-absl::Status IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree::WriteData(char* start_buf,
-                                                                               uint32_t offset) const {
+absl::Status IdTreeReaderTemplate<N, OVF>::PositionIndependentIdTree::WriteData(
+    char* start_buf, uint32_t offset) const {
   ABSL_RETURN_IF_ERROR(CheckDestination(offset, buffer.size(), kBlockAlign));
   if (reinterpret_cast<uintptr_t>(start_buf) % alignof(uint32_t) != 0) {
     return absl::InvalidArgumentError("destination buffer is not alligned");

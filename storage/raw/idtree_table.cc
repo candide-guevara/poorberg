@@ -30,8 +30,8 @@ absl::StatusOr<std::vector<char>> BuildBlob(uint32_t total_len, uint32_t next_tr
   size_t needed = kTableHeaderLen + metas.size() * sizeof(IdTreeMetadata);
   for (absl::string_view name : names) needed += name.size() + 1;
   if (needed > total_len) {
-    return absl::FailedPreconditionError(
-        absl::StrCat(metas.size(), " tables need ", needed, " bytes, the blob only has ", total_len));
+    return absl::FailedPreconditionError(absl::StrCat(metas.size(), " tables need ", needed,
+                                                      " bytes, the blob only has ", total_len));
   }
 
   std::vector<char> blob(total_len, 0);
@@ -127,8 +127,8 @@ absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf) {
   if (names_start > total_len) {
     return absl::DataLossError(absl::StrCat(entries, " idtree entries do not fit in ", total_len));
   }
-  table.metadata_view_ = std::span<IdTreeMetadata>(
-      reinterpret_cast<IdTreeMetadata*>(buf + kTableHeaderLen), entries);
+  table.metadata_view_ =
+      std::span<IdTreeMetadata>(reinterpret_cast<IdTreeMetadata*>(buf + kTableHeaderLen), entries);
 
   const char* cursor = buf + names_start;
   const char* const end = buf + total_len;
@@ -157,8 +157,10 @@ absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf) {
   return table;
 }
 
-absl::StatusOr<std::vector<char>> InitIdTreeTable(size_t len, const std::vector<std::string>& names) {
-  if (len == 0 || len % MemoryIdTreeTable::kMinSize != 0 || len > std::numeric_limits<uint32_t>::max()) {
+absl::StatusOr<std::vector<char>> InitIdTreeTable(size_t len,
+                                                  const std::vector<std::string>& names) {
+  if (len == 0 || len % MemoryIdTreeTable::kMinSize != 0 ||
+      len > std::numeric_limits<uint32_t>::max()) {
     return absl::InvalidArgumentError(absl::StrCat("invalid idtree table length ", len));
   }
   if (names.size() > kMaxTreeId) {
