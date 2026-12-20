@@ -11,9 +11,9 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
-#include "idtree.h"
-#include "idtree_table.h"
-#include "mmap_file.h"
+#include "raw/idtree.h"
+#include "raw/idtree_table.h"
+#include "raw/mmap_file.h"
 
 namespace poorberg::storage {
 

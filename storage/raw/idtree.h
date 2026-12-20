@@ -9,7 +9,7 @@
 #include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "idtree_table.h"
+#include "raw/idtree_table.h"
 
 namespace poorberg::storage {
 

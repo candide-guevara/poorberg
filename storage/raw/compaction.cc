@@ -1,4 +1,4 @@
-#include "compaction.h"
+#include "raw/compaction.h"
 
 #include <algorithm>
 #include <cerrno>

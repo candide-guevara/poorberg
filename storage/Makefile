@@ -23,7 +23,8 @@ else
   $(error unknown FLAVOR '$(FLAVOR)', expected release or asan)
 endif
 
-CXXFLAGS := -std=c++20 $(OPT_FLAGS) $(LTO_FLAGS) -Wall -Wextra -Werror
+# Includes are rooted at this folder, eg. `#include "raw/storage.h"`.
+CXXFLAGS := -std=c++20 $(OPT_FLAGS) $(LTO_FLAGS) -Wall -Wextra -Werror -I.
 BUILD_DIR := $(BUILD_ROOT)/$(FLAVOR)
 
 # Third party libraries are built from source with the same compiler and flags as our code
@@ -65,12 +66,12 @@ BENCH_LDLIBS = $(shell $(DEPS_PKG_CONFIG) --static --libs benchmark $(ABSL_PKGS)
 # OpenSSL and SQLite are C libraries, the system ones are fine.
 CRYPTO_LDLIBS := $(shell pkg-config --libs libcrypto)
 
-LIB_SRCS := mmap_file.cc idtree_table.cc idtree.cc storage.cc compaction.cc
-TEST_SRCS := mmap_file_test.cc idtree_table_test.cc idtree_test.cc storage_test.cc compaction_test.cc
+LIB_SRCS := $(addprefix raw/,mmap_file.cc idtree_table.cc idtree.cc storage.cc compaction.cc)
+TEST_SRCS := $(addprefix raw/,mmap_file_test.cc idtree_table_test.cc idtree_test.cc storage_test.cc compaction_test.cc)
 
 LIB_OBJS := $(LIB_SRCS:%.cc=$(BUILD_DIR)/%.o)
 TESTS := $(TEST_SRCS:%.cc=$(BUILD_DIR)/%)
-BENCH := $(BUILD_DIR)/storage_bench
+BENCH := $(BUILD_DIR)/raw/storage_bench
 
 .PHONY: all test asan bench deps clean distclean
 .SECONDARY:
@@ -94,18 +95,21 @@ endif
 deps: $(ABSL_STAMP)
 
 $(BUILD_DIR)/%.o: %.cc | $(ABSL_STAMP)
+	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $(LIB_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/%_test.o: %_test.cc | $(ABSL_STAMP)
+	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $(LIB_CFLAGS) $(TEST_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/%_test: $(BUILD_DIR)/%_test.o $(LIB_OBJS)
 	$(CXX) $(CXXFLAGS) $^ $(TEST_LDLIBS) $(CRYPTO_LDLIBS) -o $@
 
-$(BUILD_DIR)/storage_bench.o: storage_bench.cc | $(ABSL_STAMP) $(BENCH_STAMP)
+$(BUILD_DIR)/raw/storage_bench.o: raw/storage_bench.cc | $(ABSL_STAMP) $(BENCH_STAMP)
+	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) $(LIB_CFLAGS) $(BENCH_CFLAGS) -MMD -MP -c $< -o $@
 
-$(BENCH): $(BUILD_DIR)/storage_bench.o $(LIB_OBJS)
+$(BENCH): $(BUILD_DIR)/raw/storage_bench.o $(LIB_OBJS)
 	$(CXX) $(CXXFLAGS) $^ $(BENCH_LDLIBS) $(CRYPTO_LDLIBS) -o $@
 
 $(ABSL_SRC):
@@ -149,9 +153,9 @@ $(BUILD_LINK):
 	ln -sfn $(BUILD_ROOT) $@
 
 clean:
-	rm -f $(BUILD_DIR)/*.o $(BUILD_DIR)/*.d $(TESTS) $(BENCH)
+	rm -f $(BUILD_DIR)/raw/*.o $(BUILD_DIR)/raw/*.d $(TESTS) $(BENCH)
 
 distclean:
 	rm -rf $(BUILD_ROOT) $(BUILD_LINK)
 
--include $(wildcard $(BUILD_DIR)/*.d)
+-include $(wildcard $(BUILD_DIR)/raw/*.d)
