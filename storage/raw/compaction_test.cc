@@ -109,7 +109,7 @@ class CompactionTest : public ::testing::Test {
       const IdTreeReader tree = *storage.GetByName(name);
       for (uint32_t i = 1; i <= count; ++i) {
         const std::string blob = BlobOf(name, i);
-        CHECK_OK(storage.WriteBlob(tree, blob.data(), blob.size() + 1));
+        CHECK_OK(storage.InsertBlob(tree, blob.data(), blob.size() + 1));
       }
     }
   }
@@ -177,7 +177,7 @@ TEST_F(CompactionTest, KeepsTreesAndLiveBlobs) {
 
   // Blob ids are never re-used.
   const std::string blob = BlobOf(kPrices, count + 1);
-  EXPECT_THAT(storage.WriteBlob(prices, blob.data(), blob.size() + 1), IsOkAndHolds(count + 1));
+  EXPECT_THAT(storage.InsertBlob(prices, blob.data(), blob.size() + 1), IsOkAndHolds(count + 1));
 }
 
 TEST_F(CompactionTest, KeepsTreeIds) {
@@ -219,7 +219,7 @@ TEST_F(CompactionTest, CompactsGrownTrees) {
   EXPECT_THAT(ScanAndCheck(storage, kPrices), ElementsAreArray(kept));
   const IdTreeReader prices = *storage.GetByName(kPrices);
   const std::string blob = BlobOf(kPrices, count + 1);
-  EXPECT_THAT(storage.WriteBlob(prices, blob.data(), blob.size() + 1), IsOkAndHolds(count + 1));
+  EXPECT_THAT(storage.InsertBlob(prices, blob.data(), blob.size() + 1), IsOkAndHolds(count + 1));
 }
 
 TEST_F(CompactionTest, CompactsFileWithoutTrees) {
@@ -238,7 +238,7 @@ TEST_F(CompactionTest, CompactsEmptyTrees) {
   EXPECT_THAT(ScanAndCheck(storage, kTrades), IsEmpty());
   const IdTreeReader trades = *storage.GetByName(kTrades);
   const std::string blob = BlobOf(kTrades, 1);
-  EXPECT_THAT(storage.WriteBlob(trades, blob.data(), blob.size() + 1), IsOkAndHolds(1));
+  EXPECT_THAT(storage.InsertBlob(trades, blob.data(), blob.size() + 1), IsOkAndHolds(1));
 }
 
 TEST_F(CompactionTest, ErrorsLeaveTheFileUntouched) {

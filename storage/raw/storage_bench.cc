@@ -123,7 +123,7 @@ struct Dataset {
       CHECK_OK(UnsafeRawStorage::From(*storage).CreateIdTrees({kTreeName}, true));
       const IdTreeReader tree = *storage->GetByName(kTreeName);
       for (size_t id = 1; id <= entries; ++id) {
-        absl::StatusOr<uint32_t> written = storage->WriteBlob(tree, Blob(id), kPrefixLen + lens[id]);
+        absl::StatusOr<uint32_t> written = storage->InsertBlob(tree, Blob(id), kPrefixLen + lens[id]);
         CHECK_OK(written.status());
         CHECK_EQ(*written, id);
       }

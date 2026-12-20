@@ -92,7 +92,7 @@ void RawStorage::Scan(const IdTreeReader& tree, Scanner scanner) const {
   });
 }
 
-absl::StatusOr<uint32_t> RawStorage::WriteBlob(const IdTreeReader& tree, const char* buf, size_t len) {
+absl::StatusOr<uint32_t> RawStorage::InsertBlob(const IdTreeReader& tree, const char* buf, size_t len) {
   if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
   ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
   IdTreeReader writable = tree;
@@ -101,7 +101,7 @@ absl::StatusOr<uint32_t> RawStorage::WriteBlob(const IdTreeReader& tree, const c
   return id;
 }
 
-absl::Status RawStorage::WriteBlobWithKey(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len) {
+absl::Status RawStorage::InsertBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len) {
   if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
   ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
   IdTreeReader writable = tree;

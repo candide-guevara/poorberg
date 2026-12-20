@@ -64,9 +64,9 @@ class RawStorage {
   // Returns the blob id stored in the IdTree.
   // Returns INVALID_ARGUMENT if `len` is zero.
   // If an error is returned the space written for `buf` is cleared.
-  absl::StatusOr<uint32_t> WriteBlob(const IdTreeReader& tree, const char* buf, size_t len);
-  // Same as `WriteBlob` but the blob is stored under `key`, see `IdTree::AddWithKey` for the keys accepted.
-  absl::Status WriteBlobWithKey(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len);
+  absl::StatusOr<uint32_t> InsertBlob(const IdTreeReader& tree, const char* buf, size_t len);
+  // Same as above but the blob is stored under `key`, see `IdTree::AddWithKey` for the keys accepted.
+  absl::Status InsertBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len);
 
  protected:
   // Copies the trees and their blobs to a new file.

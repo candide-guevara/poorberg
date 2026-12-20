@@ -87,7 +87,7 @@ class StorageTest : public ::testing::Test {
   }
 
   static uint32_t Write(RawStorage& storage, const IdTreeReader& tree, const std::string& blob) {
-    absl::StatusOr<uint32_t> id = storage.WriteBlob(tree, blob.data(), blob.size());
+    absl::StatusOr<uint32_t> id = storage.InsertBlob(tree, blob.data(), blob.size());
     CHECK_OK(id.status());
     return *id;
   }
@@ -149,7 +149,7 @@ TEST_F(StorageTest, WritesAndReadsBlobs) {
   EXPECT_EQ(Read(storage, TreeOf(storage, kPrices), second, kSecondBlob.size()), kSecondBlob);
 
   EXPECT_THAT(storage.ReadBlob(prices, second + 1), StatusIs(absl::StatusCode::kNotFound));
-  EXPECT_THAT(storage.WriteBlob(prices, kFirstBlob.data(), 0), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(storage.InsertBlob(prices, kFirstBlob.data(), 0), StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
 TEST_F(StorageTest, WritesBlobsWithKeys) {
@@ -161,7 +161,7 @@ TEST_F(StorageTest, WritesBlobsWithKeys) {
     MmapHandle::Scope scope = storage.WriteScope(false);
     const IdTreeReader prices = TreeOf(storage, kPrices);
     const uint32_t first = Write(storage, prices, kFirstBlob);
-    ASSERT_THAT(storage.WriteBlobWithKey(prices, kKey, kSecondBlob.data(), kSecondBlob.size()), IsOk());
+    ASSERT_THAT(storage.InsertBlob(prices, kKey, kSecondBlob.data(), kSecondBlob.size()), IsOk());
     EXPECT_EQ(Read(storage, prices, kKey, kSecondBlob.size()), kSecondBlob);
     for (uint32_t id = first + 1; id < kKey; ++id) {
       EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound)) << "id " << id;
@@ -169,19 +169,19 @@ TEST_F(StorageTest, WritesBlobsWithKeys) {
 
     // A rejected key does not leave its blob behind: the next blob takes its place.
     const char* const next_free = *storage.ReadBlob(prices, kKey) + kSecondBlob.size();
-    EXPECT_THAT(storage.WriteBlobWithKey(prices, kKey, kFirstBlob.data(), kFirstBlob.size()),
+    EXPECT_THAT(storage.InsertBlob(prices, kKey, kFirstBlob.data(), kFirstBlob.size()),
                 StatusIs(absl::StatusCode::kInvalidArgument));
-    EXPECT_THAT(storage.WriteBlobWithKey(prices, kKey + 1, kFirstBlob.data(), 0),
+    EXPECT_THAT(storage.InsertBlob(prices, kKey + 1, kFirstBlob.data(), 0),
                 StatusIs(absl::StatusCode::kInvalidArgument));
     EXPECT_EQ(Write(storage, prices, kFirstBlob), kKey + 1);
     EXPECT_EQ(*storage.ReadBlob(prices, kKey + 1), next_free);
   }
-  // `WriteBlob` keeps going after the largest key once reopened.
+  // `InsertBlob` keeps going after the largest key once reopened.
   RawStorage raw = OpenOrDie();
   MmapHandle::Scope scope = raw.WriteScope(false);
   const IdTreeReader prices = TreeOf(raw, kPrices);
   EXPECT_EQ(Read(raw, prices, kKey, kSecondBlob.size()), kSecondBlob);
-  EXPECT_THAT(raw.WriteBlob(prices, kSecondBlob.data(), kSecondBlob.size()), IsOkAndHolds(kKey + 2));
+  EXPECT_THAT(raw.InsertBlob(prices, kSecondBlob.data(), kSecondBlob.size()), IsOkAndHolds(kKey + 2));
 }
 
 TEST_F(StorageTest, PersistsAcrossReopen) {
@@ -197,7 +197,7 @@ TEST_F(StorageTest, PersistsAcrossReopen) {
   MmapHandle::Scope scope = storage.WriteScope(false);
   const IdTreeReader prices = TreeOf(storage, kPrices);
   EXPECT_EQ(Read(storage, prices, id, kFirstBlob.size()), kFirstBlob);
-  EXPECT_THAT(storage.WriteBlob(prices, kSecondBlob.data(), kSecondBlob.size()), IsOkAndHolds(id + 1));
+  EXPECT_THAT(storage.InsertBlob(prices, kSecondBlob.data(), kSecondBlob.size()), IsOkAndHolds(id + 1));
 }
 
 TEST_F(StorageTest, AddsTreesToExistingFile) {
@@ -292,7 +292,7 @@ TEST_F(StorageTest, ScansGrownTreeWithRemovedIds) {
   // Enough blobs to outgrow the overflow page, so removed ids keep their slot.
   const uint32_t count = IdTree::kOverflowEntries + IdTree::kNodeEntries;
   for (uint32_t i = 1; i <= count; ++i) {
-    ASSERT_THAT(storage.WriteBlob(prices, reinterpret_cast<const char*>(&i), sizeof(i)), IsOkAndHolds(i));
+    ASSERT_THAT(storage.InsertBlob(prices, reinterpret_cast<const char*>(&i), sizeof(i)), IsOkAndHolds(i));
   }
   for (uint32_t id = kRemoveEvery; id <= count; id += kRemoveEvery) {
     ASSERT_THAT(IdTree::From(prices).Remove(id), IsOk());
