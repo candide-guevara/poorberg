@@ -24,8 +24,10 @@ struct IdTreeMetadata {
   // Note: `AddTable` creates entries with a zero value, higher layers must allocate it.
   uint32_t ovrflw_ptr;
   uint32_t node_ptr;
-  // Keys are ALWAYS inserted to an IdTree in ascending order, possibly with gaps (see `IdTree::AddWithKey`).
-  // This variable contains the lowest id that can still be inserted, aka one past the largest id ever inserted.
+  // Keys are ALWAYS inserted to an IdTree in ascending order, possibly with gaps (see
+  // `IdTree::AddWithKey`).
+  // This variable contains the lowest id that can still be inserted, aka one past the largest id
+  // ever inserted.
   // For an empty IdTree this value is 1.
   uint32_t next_id;
   // The id for the tree itself, unrelated to the id **contained** inside the tree.
@@ -69,12 +71,13 @@ class IdTreeTable {
   // Maps table names to their id.
   const absl::flat_hash_map<absl::string_view, uint32_t>& TableNames() const;
 
-  // These operations cannot be done "in-place" since they may invalidate the positions of other elements in the blob.
-  // For this reasons, they return a brand new blob to be written when it is safe (aka ALL previous references
-  // to the metadata or name entries must have been dropped)..
+  // These operations cannot be done "in-place" since they may invalidate the positions of other
+  // elements in the blob. For this reasons, they return a brand new blob to be written when it is
+  // safe (aka ALL previous references to the metadata or name entries must have been dropped)..
   // The new blob has the same `total_blob_len`, this object is NOT modified.
   //
-  // New tables get `next_tree_id`, which is then incremented: ids of deleted tables are never re-used.
+  // New tables get `next_tree_id`, which is then incremented: ids of deleted tables are never
+  // re-used.
   // Returns INVALID_ARGUMENT if the name is empty or contains '\0'.
   // Returns ALREADY_EXISTS if the name is taken.
   // Returns FAILED_PRECONDITION if the new table does not fit in the blob.
@@ -101,8 +104,8 @@ class IdTreeTable {
   absl::flat_hash_map<absl::string_view, uint32_t> table_names_;
 };
 
-// Checks that `total_blob_len` is a non-zero multiple of `MemoryIdTreeTable.kMinSize`
-// and that the blob is well formed (unique ids in `[1, next_tree_id)`), returns DATA_LOSS otherwise.
+// Checks that `total_blob_len` is a non-zero multiple of `MemoryIdTreeTable.kMinSize` and that the
+// blob is well formed (unique ids in `[1, next_tree_id)`), returns DATA_LOSS otherwise.
 // `buf` must be alligned for `IdTreeMetadata` (INVALID_ARGUMENT otherwise) and outlive the result.
 absl::StatusOr<IdTreeTable> ReadIdTreeTableFrom(char* buf);
 

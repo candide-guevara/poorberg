@@ -24,9 +24,10 @@ namespace poorberg::storage {
 // `ReadScope` for const methods, `WriteScope` for the others.
 // The object is movable as long as no scope is alive.
 //
-// IdTrees are accessed through the `IdTreeReader` returned by `GetByName`, which must only be used with the
-// object that returned it. Readers are invalidated by moving this object and by
-// `UnsafeRawStorage::CreateIdTrees` / `DeleteIdTrees` (they rewrite the table holding the trees metadata).
+// IdTrees are accessed through the `IdTreeReader` returned by `GetByName`, which must only be used
+// with the object that returned it. Readers are invalidated by moving this object and by
+// `UnsafeRawStorage::CreateIdTrees` / `DeleteIdTrees` (they rewrite the table holding the trees
+// metadata).
 class RawStorage {
  public:
   RawStorage(RawStorage&& other) noexcept;
@@ -66,7 +67,8 @@ class RawStorage {
   // Returns INVALID_ARGUMENT if `len` is zero.
   // If an error is returned the space written for `buf` is cleared.
   absl::StatusOr<uint32_t> InsertBlob(const IdTreeReader& tree, const char* buf, size_t len);
-  // Same as above but the blob is stored under `key`, see `IdTree::AddWithKey` for the keys accepted.
+  // Same as above but the blob is stored under `key`, see `IdTree::AddWithKey` for the keys
+  // accepted.
   absl::Status InsertBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len);
 
  protected:
@@ -106,20 +108,22 @@ class RawStorage {
 };
 
 // The extended set of operations on `RawStorage` which are unsafe as they invalidate pointers.
-// It only groups the unsafe methods for readability: it must not add data members nor override methods,
-// so any `RawStorage` can be viewed as one with `From`.
+// It only groups the unsafe methods for readability: it must not add data members nor override
+// methods, so any `RawStorage` can be viewed as one with `From`.
 class UnsafeRawStorage : public RawStorage {
  public:
   static UnsafeRawStorage& From(RawStorage& storage) {
     return static_cast<UnsafeRawStorage&>(storage);
   }
 
-  // Allocates `IdTreeMetadata.ovrflw_ptr` before writing the table so that every tree in the table has one.
+  // Allocates `IdTreeMetadata.ovrflw_ptr` before writing the table so that every tree in the table
+  // has one.
   // If `new_file` is set, allocates the space needed for the `MemoryIdTreeTable` with
   // some extra space to add tables later if needed.
   // Return FAILED_PRECONDITION if there is not enough space to add all the tables
   // because the first blob is too small.
-  // Return FAILED_PRECONDITION if `new_file` does not match whether the file has a `MemoryIdTreeTable`.
+  // Return FAILED_PRECONDITION if `new_file` does not match whether the file has a
+  // `MemoryIdTreeTable`.
   // Same errors as `InitIdTreeTable` (new file) or `IdTreeTable::AddTable` otherwise,
   // and the errors of the overflow pages allocation. On errors the table is unchanged, except for
   // a new file which may be left with an empty table (it must be the first blob).
@@ -133,7 +137,8 @@ class UnsafeRawStorage : public RawStorage {
   // write the new blob, point `key` to it, then clear the old one.
   // Returns NOT_FOUND if `key` does not exist (or was removed), INVALID_ARGUMENT if `len` is zero.
   // If an error is returned the tree is unchanged and the space written for `buf` is cleared.
-  // Failing to clear the old blob only leaks its space until the next compaction, it is not an error.
+  // Failing to clear the old blob only leaks its space until the next compaction, it is not an
+  // error.
   absl::Status UpdateBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len,
                           size_t old_len);
 

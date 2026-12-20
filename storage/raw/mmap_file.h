@@ -19,7 +19,8 @@ namespace poorberg::storage {
 constexpr uint64_t K_MAGIC_NUMBER = 0x47524542524F4F50;
 // Offsets are `uint32_t` so the last addressable byte is at `K_MAX_FILE_SIZE - 1`.
 constexpr size_t K_MAX_FILE_SIZE = size_t{1} << 32;
-// The mapping starts at a multiple of this (an x86-64 huge page) so the kernel can back it with huge pages.
+// The mapping starts at a multiple of this (an x86-64 huge page) so the kernel can back it with
+// huge pages.
 constexpr size_t K_MAPPING_ALIGN = size_t{2} << 20;
 
 // These are the first few bytes of the file so it should be alligned to a cache line when we mmap.
@@ -92,15 +93,18 @@ class MmapHandle {
   // Sets `has_writes_`.
   Scope WriteScope(bool end_scope_flush) ABSL_LOCKS_EXCLUDED(mu_);
 
-  // Returns OUT_OF_RANGE unless `[at, at+len)` is within the blob region `[sizeof(MmapFileHeader), write_head)`.
+  // Returns OUT_OF_RANGE unless `[at, at+len)` is within the blob region `[sizeof(MmapFileHeader),
+  // write_head)`.
   absl::StatusOr<char*> Read(size_t at, size_t len) const ABSL_SHARED_LOCKS_REQUIRED(mu_);
 
   // Write methods will return the start offset at which the blob was written.
   // If padding was added, this is the offset AFTER the padding.
 
-  // Writes `buf`, may add zeroed-out padding to make sure the buffer is written to the specified allignment.
+  // Writes `buf`, may add zeroed-out padding to make sure the buffer is written to the specified
+  // allignment.
   // `align` must be a power of 2 no larger than the page size (0 means no alignment).
-  // `buf` may be written to a hole or the appended at then, callers must NOT assume data will always be appended.
+  // `buf` may be written to a hole or the appended at then, callers must NOT assume data will
+  // always be appended.
   // Returns FAILED_PRECONDITION if blob is larger than `MmapFileHeader.kMaxChunkLen`.
   // Returns FAILED_PRECONDITION if writing past K_MAX_FILE_SIZE.
   //
@@ -181,10 +185,11 @@ class MmapHandle {
 // To prevent several binaries try to use the file at the same time, we create a lock file.
 // See `MmapHandle.fd_lock_`. Returns UNAVAILABLE if the file is already locked.
 //
-// New data can be appended to the end of the file, reserve a virtual memory region of K_MAX_FILE_SIZE first
-// so we can grow the file without invalidating pointers to the mmap'ed region.
-// The region is aligned to `K_MAPPING_ALIGN` and advised `MADV_HUGEPAGE` (best effort): huge pages are only used
-// where the kernel supports them for the file system (eg tmpfs mounted with `huge=advise`, ext4 from Linux 6.16).
+// New data can be appended to the end of the file, reserve a virtual memory region of
+// K_MAX_FILE_SIZE first so we can grow the file without invalidating pointers to the mmap'ed
+// region. The region is aligned to `K_MAPPING_ALIGN` and advised `MADV_HUGEPAGE` (best effort):
+// huge pages are only used where the kernel supports them for the file system (eg tmpfs mounted
+// with `huge=advise`, ext4 from Linux 6.16).
 //
 // TIP: Most tests should manipulate files in `/dev/shm` to bypass disk IO.
 absl::StatusOr<MmapHandle> Open(absl::string_view path);

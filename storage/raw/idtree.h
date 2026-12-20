@@ -21,7 +21,8 @@ class IdTreeStorage {
   // Returns a pointer to `len` bytes starting at offset `at`.
   virtual absl::StatusOr<char*> Read(size_t at, size_t len) const = 0;
   // The address of offset 0, it must remain valid for the lifetime of the storage.
-  // Used for unchecked accesses once `Read` validated the tree (see `IdTreeReaderTemplate::Create`).
+  // Used for unchecked accesses once `Read` validated the tree (see
+  // `IdTreeReaderTemplate::Create`).
   virtual char* Base() const = 0;
   // Writes `buf`, may add padding to make sure the buffer is written to the specified allignment.
   // Returns the start offset at which the blob was written, it is never 0.
@@ -34,47 +35,50 @@ class IdTreeStorage {
 //
 // TIP: ids are ALWAYS STRICKLY POSITIVE, you can use 0 to denote an empty entry.
 //
-// If entries <= (kOverflowPageLen/kOverflowEntryLen) then this is just an array of ordered elements.
-// The overflow page is split half/half between keys and values.
+// If entries <= (kOverflowPageLen/kOverflowEntryLen) then this is just an array of ordered
+// elements. The overflow page is split half/half between keys and values.
 // Example: (I1, I2, ...In, V1, V2, ...Vn)
 // `IdTreeMetadata.levels` is 0 in this case.
 //
-// If entries == (1+kOverflowPageLen/kOverflowEntryLen) then the overflow page will be emptied
-// and the values will be stored in a 2 level b+tree which can hold up to kNodeEntries*(kNodeEntries+1) ids.
-// The 2-level tree will be stored in a contiguous block of kBlockLen bytes.
+// If entries == (1+kOverflowPageLen/kOverflowEntryLen) then the overflow page will be emptied and
+// the values will be stored in a 2 level b+tree which can hold up to kNodeEntries*(kNodeEntries+1)
+// ids. The 2-level tree will be stored in a contiguous block of kBlockLen bytes.
 // Here is the memory layout: level1 (In+1, I2n+1, ...In**2+1),
 //                            level2 (I1, ...In), ...(In**2+1, ...In**2+n)
 //                            values (V1 ...Vn**2+n)
 // (make sure the contiguous block is alligned to the cache line size).
-// Note that level1 does not need to hold any values since we can determine a level1 entry children by offset using a sort of
-// Eytzinger indexing.
+// Note that level1 does not need to hold any values since we can determine a level1 entry children
+// by offset using a sort of Eytzinger indexing.
 //
 // If the 2 level tree is full then use the overflow page to add new elements.
-// The overflow page holds the newest ids: a lookup compares the id with the first overflow id to search
-// either the tree or the overflow page.
+// The overflow page holds the newest ids: a lookup compares the id with the first overflow id to
+// search either the tree or the overflow page.
 //
-// If both the 2 level tree and the overflow are full then we will empty the the overflow page and create an extra level.
+// If both the 2 level tree and the overflow are full then we will empty the the overflow page and
+// create an extra level.
 // The 3 level will be allocated in (1+kNodeEntries) chunks of memory, each chunk has this layout
 //   0-pad  kNodeEntries*sizeof(uint32_t) bytes
 //   level3 (Ij+1, ...Ij+n), ...(Ij+n**2+1, ...Ij+n**2+n)
 //   values (Vj+1 ...Vj+n**2+n)
 // (make sure the contiguous block is alligned to the cache line size).
 // The former 2 level block becomes the first chunk, a new top block holds level1 and level2.
-// The chunks are allocated lazily, their offsets are stored in the (otherwise unused) values of the top block:
-// the j-th value points to the chunk under the j-th level2 node.
+// The chunks are allocated lazily, their offsets are stored in the (otherwise unused) values of the
+// top block: the j-th value points to the chunk under the j-th level2 node.
 //
 // If the 3 level tree is full then use the overflow page to add new elements.
-// The overflow page holds the newest ids: a lookup compares the id with the first overflow id to search
-// either the tree or the overflow page.
+// The overflow page holds the newest ids: a lookup compares the id with the first overflow id to
+// search either the tree or the overflow page.
 //
-// If both the 3 level tree and the overflow are full then we will empty the the overflow page and create an extra level.
+// If both the 3 level tree and the overflow are full then we will empty the the overflow page and
+// create an extra level.
 // This will effectively split the tree in 2 2-level subtrees.
 // Aka the values of the first subtree will point to the root of the second subtree,
 // and the second subtree leafs will contain the actual values.
 // Note that this makes the memory layout of both subtrees equal.
 // Note2: the chunks of memory for the 3rd level have a start padding on purpose so they can
 // be re-used for the second subtrees (they have the same size).
-// Note3: Pointers to the second subtrees use uint32_t since they represent an offset from the start of `MmapHandle`.
+// Note3: Pointers to the second subtrees use uint32_t since they represent an offset from the start
+// of `MmapHandle`.
 //
 // Invariant: entries are packed in ascending id order, every node is full except the last one.
 // Removed ids keep their slot with a zero value, except in the overflow page where the entry is
@@ -87,7 +91,8 @@ class IdTreeStorage {
 // * Ids are stored contiguously (in each chunk) for quicker look-ups.
 // * Values are stored contiguously (in each chunk) for quicker bulk scans.
 //
-// This class only holds the operations which do not modify the tree, see `IdTreeTemplate` for the rest.
+// This class only holds the operations which do not modify the tree, see `IdTreeTemplate` for the
+// rest.
 template <size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
 class IdTreeReaderTemplate {
  public:
@@ -113,7 +118,8 @@ class IdTreeReaderTemplate {
 
   // Generate code optmized for the number of levels of the tree.
   // Returns zero if the key was not found (or was removed).
-  // Nodes are accessed without bound checks: corrupted pointers inside the tree are undefined behavior.
+  // Nodes are accessed without bound checks: corrupted pointers inside the tree are undefined
+  // behavior.
   uint32_t Get(uint32_t id) const;
 
   using Scanner =
@@ -164,14 +170,15 @@ class IdTreeReaderTemplate {
       : meta_(meta), storage_(&storage) {}
 
  protected:
-  // Higher layers must serialize calls to the modifying methods of `IdTreeTemplate` to avoid race conditions.
+  // Higher layers must serialize calls to the modifying methods of `IdTreeTemplate` to avoid race
+  // conditions.
   IdTreeMetadata& meta_;
   IdTreeStorage* const storage_;
 };
 
 // The extended set of operations on an IdTree, which modify it.
-// It only groups the modifying methods for readability: it must not add data members nor override methods,
-// so any reader can be viewed as one with `From`.
+// It only groups the modifying methods for readability: it must not add data members nor override
+// methods, so any reader can be viewed as one with `From`.
 template <size_t NODE_ENTRIES_T, size_t OVERFLOW_LEN_T>
 class IdTreeTemplate : public IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_T> {
  public:
@@ -192,8 +199,8 @@ class IdTreeTemplate : public IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_
   // Returns RESOURCE_EXHAUSTED if the tree holds `kMaxEntries` or if there are no more ids.
   // If an error is returned the tree is unchanged.
   absl::StatusOr<uint32_t> Add(uint32_t val);
-  // Same as `Add` with a caller chosen `key`: the ids between `next_id` and `key` are skipped for good
-  // (`Add` continues after `key`).
+  // Same as `Add` with a caller chosen `key`: the ids between `next_id` and `key` are skipped for
+  // good (`Add` continues after `key`).
   // Returns INVALID_ARGUMENT if `key` is below `next_id` (keys are inserted in increasing order)
   // or is `UINT32_MAX` (`next_id` must fit after it).
   absl::Status AddWithKey(uint32_t key, uint32_t val);

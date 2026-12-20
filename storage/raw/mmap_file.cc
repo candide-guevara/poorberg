@@ -108,8 +108,9 @@ class FdCloser {
   int fd_;
 };
 
-// Maps the whole `K_MAX_FILE_SIZE` region of `fd` at a multiple of `K_MAPPING_ALIGN`: reserves a larger
-// address range (no memory is allocated), maps the file over its aligned part and releases the rest.
+// Maps the whole `K_MAX_FILE_SIZE` region of `fd` at a multiple of `K_MAPPING_ALIGN`: reserves a
+// larger address range (no memory is allocated), maps the file over its aligned part and releases
+// the rest.
 void* MapAligned(int fd) {
   const size_t reserved_len = K_MAX_FILE_SIZE + K_MAPPING_ALIGN;
   void* reserved =

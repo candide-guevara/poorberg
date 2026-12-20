@@ -103,7 +103,8 @@ struct Layout {
     return FakeStorage::AlignUp(T::kOverflowPageLen, T::kBlockAlign);
   }
 
-  // Enough for a full tree: one block per subtree, the 4 level top block and the garbage 3 level top block.
+  // Enough for a full tree: one block per subtree, the 4 level top block and the garbage 3 level
+  // top block.
   // Doubled to have room for a compacted copy.
   static size_t StorageLen() {
     const size_t blocks = T::kMaxEntries / kBlock + 3;
@@ -249,7 +250,8 @@ TEST_F(IdTreeTest, AddZeroIsInvalid) {
 constexpr uint32_t kKeyGap = 7;
 uint32_t KeyOf(uint32_t i) { return i * kKeyGap; }
 
-// Checks every id up to the key after the last one: only the keys of the `entries` first entries are set.
+// Checks every id up to the key after the last one: only the keys of the `entries` first entries
+// are set.
 void ExpectSparseContent(const Tree& tree, size_t entries) {
   for (uint32_t id = 0; id <= KeyOf(entries) + 1; ++id) {
     const uint32_t expected =
@@ -704,7 +706,8 @@ TEST(IdTreeFullSizeTest, RemoveFromOverflowShiftsEntries) {
   }
 }
 
-// Overflow lookups bisect cache lines (only with the full-size configuration, see the `IdTree` static_assert).
+// Overflow lookups bisect cache lines (only with the full-size configuration, see the `IdTree`
+// static_assert).
 TEST(IdTreeFullSizeTest, GetInOverflowPage) {
   using FullL = Layout<IdTree>;
   constexpr uint32_t kLineKeys = IdTree::kBlockAlign / sizeof(uint32_t);

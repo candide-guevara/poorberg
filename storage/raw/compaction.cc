@@ -53,7 +53,8 @@ absl::Status Compaction::Copy(RawStorage& dest) {
   const MmapHandle::Scope write_scope = dest.WriteScope(false);
   if (!source_.tree_table_.has_value()) return absl::OkStatus();
 
-  // The table is copied as-is (same size, ids and names), the tree pointers are rewritten by `CopyTree`.
+  // The table is copied as-is (same size, ids and names), the tree pointers are rewritten by
+  // `CopyTree`.
   ABSL_ASSIGN_OR_RETURN(
       char* table, source_.handle_.Read(RawStorage::kTreeTableOffset, sizeof(MemoryIdTreeTable)));
   const uint32_t table_len = reinterpret_cast<const MemoryIdTreeTable*>(table)->total_blob_len;
@@ -71,7 +72,8 @@ absl::Status Compaction::Copy(RawStorage& dest) {
   std::vector<uint32_t> tree_ids;
   for (const auto& [name, id] : source_.tree_table_->TableNames()) tree_ids.push_back(id);
   std::ranges::sort(tree_ids);
-  // All the trees are written before the blobs so that the nodes are packed together (many reads, few writes).
+  // All the trees are written before the blobs so that the nodes are packed together (many reads,
+  // few writes).
   for (uint32_t tree_id : tree_ids) ABSL_RETURN_IF_ERROR(CopyTree(tree_id, dest));
   MovedBlobs moved;
   for (uint32_t tree_id : tree_ids) ABSL_RETURN_IF_ERROR(MoveBlobs(tree_id, dest, moved));

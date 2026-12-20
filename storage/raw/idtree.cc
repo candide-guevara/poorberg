@@ -14,11 +14,13 @@ namespace poorberg::storage {
 namespace {
 
 // Ids are strictly positive so a zero marks the end of the packed (sorted) prefix of a node.
-// `id < key` where a zero key (empty slot) is +infinity. Branchless: zero wraps around to the largest value.
+// `id < key` where a zero key (empty slot) is +infinity. Branchless: zero wraps around to the
+// largest value.
 bool LessThanKey(uint32_t id, uint32_t key) { return key - 1u >= id; }
 
-// The `std::upper_bound` index of `id` in `LEN` packed ascending keys (aka the number of keys <= `id`).
-// A branchless count that the compiler can vectorize: much faster than a binary search on a node.
+// The `std::upper_bound` index of `id` in `LEN` packed ascending keys (aka the number of keys <=
+// `id`). A branchless count that the compiler can vectorize: much faster than a binary search on a
+// node.
 template <size_t LEN>
 size_t UpperBoundInNode(const uint32_t* keys, uint32_t id) {
   size_t count = 0;
@@ -26,9 +28,9 @@ size_t UpperBoundInNode(const uint32_t* keys, uint32_t id) {
   return count;
 }
 
-// The `std::upper_bound` index of `id` in `LEN` packed ascending keys made of whole cache lines of `LINE_KEYS`.
-// Bisects on the first key of each line (conditional moves), then counts in that line: a binary search down to a
-// single key has a longer dependency chain.
+// The `std::upper_bound` index of `id` in `LEN` packed ascending keys made of whole cache lines of
+// `LINE_KEYS`. Bisects on the first key of each line (conditional moves), then counts in that line:
+// a binary search down to a single key has a longer dependency chain.
 template <size_t LEN, size_t LINE_KEYS>
 size_t UpperBoundByLine(const uint32_t* keys, uint32_t id) {
   static_assert(LEN % LINE_KEYS == 0);
@@ -42,7 +44,8 @@ size_t UpperBoundByLine(const uint32_t* keys, uint32_t id) {
   return base * LINE_KEYS + UpperBoundInNode<LINE_KEYS>(keys + base * LINE_KEYS, id);
 }
 
-// Same as `std::upper_bound` with `LessThanKey` on `len > 0` keys, the comparisons become conditional moves.
+// Same as `std::upper_bound` with `LessThanKey` on `len > 0` keys, the comparisons become
+// conditional moves.
 size_t UpperBound(const uint32_t* keys, size_t len, uint32_t id) {
   const uint32_t* base = keys;
   while (len > 1) {
@@ -338,7 +341,8 @@ class Ops {
   // Searches the packed sorted ids of the overflow page (zero terminated).
   static uint32_t* FindInOverflow(const BlockView& b, uint32_t id) {
     size_t k;
-    // Only small test configurations do not fill whole cache lines (see the `IdTree` static_assert).
+    // Only small test configurations do not fill whole cache lines (see the `IdTree`
+    // static_assert).
     if constexpr (kOvf % kLineKeys == 0) {
       k = UpperBoundByLine<kOvf, kLineKeys>(b.ids, id);
     }
@@ -375,7 +379,8 @@ class Ops {
     return levels == 0 ? 0 : levels == 2 ? kBlock : levels == 3 ? k3Entries : k4Entries;
   }
 
-  // Creates the tree structure for `m_.levels` holding a single entry, returns the top block offset.
+  // Creates the tree structure for `m_.levels` holding a single entry, returns the top block
+  // offset.
   uint32_t WriteFirstEntry(uint32_t id, uint32_t val) {
     if (m_.levels == 2) return *WriteNewBlock(id, val);
     const uint32_t top_offset = *WriteBlock(std::vector<uint32_t>(kBlockWords, 0));
@@ -479,8 +484,8 @@ class Ops {
     return absl::OkStatus();
   }
 
-  // The 2 level block becomes chunk 0, its level1 keys move to the level2 node 0 of a new top block.
-  // The overflow page moves to chunk 1.
+  // The 2 level block becomes chunk 0, its level1 keys move to the level2 node 0 of a new top
+  // block. The overflow page moves to chunk 1.
   absl::Status GrowTo3(uint32_t id, uint32_t val) {
     const BlockView ovf = OverflowView();
     const BlockView old = Block(m_.node_ptr);

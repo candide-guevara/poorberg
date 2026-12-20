@@ -34,8 +34,8 @@ class BlobLen {
 // Blobs referenced several times are copied once.
 class Compaction {
  public:
-  // Opens the file to compact, which keeps it locked until `Run` succeeds or this object is destroyed.
-  // `len` must outlive the returned object.
+  // Opens the file to compact, which keeps it locked until `Run` succeeds or this object is
+  // destroyed. `len` must outlive the returned object.
   static absl::StatusOr<Compaction> Create(BlobLen* len, absl::string_view path);
 
   // If an error is returned then the file to be compacted is untouched and
