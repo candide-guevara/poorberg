@@ -59,12 +59,22 @@ add_compile_options(-Wall -Wextra -Werror)
 
 add_subdirectory(storage)
 
-# `format` rewrites our sources in place, `check-format` fails if one of them is not formatted.
+# `format` rewrites our sources and markdown files in place, `check-format` fails if one of them is
+# not formatted.
 find_program(CLANG_FORMAT clang-format REQUIRED)
 file(GLOB_RECURSE FORMAT_SOURCES CONFIGURE_DEPENDS
   ${PROJECT_SOURCE_DIR}/*.cc ${PROJECT_SOURCE_DIR}/*.h ${PROJECT_SOURCE_DIR}/*.proto)
-add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${FORMAT_SOURCES})
-add_custom_target(check-format COMMAND ${CLANG_FORMAT} --dry-run -Werror ${FORMAT_SOURCES})
+# Markdown files are only rewrapped, see `etc/markdown_formatter`.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(MARKDOWN_FORMATTER ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/etc/markdown_formatter)
+add_custom_target(format
+  COMMAND ${CLANG_FORMAT} -i ${FORMAT_SOURCES}
+  COMMAND ${MARKDOWN_FORMATTER}
+  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+add_custom_target(check-format
+  COMMAND ${CLANG_FORMAT} --dry-run -Werror ${FORMAT_SOURCES}
+  COMMAND ${MARKDOWN_FORMATTER} --check
+  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
 # `tidy` fails on any clang-tidy finding in our code, test code (tests and benchmarks) is skipped.
 find_program(RUN_CLANG_TIDY run-clang-tidy REQUIRED)
