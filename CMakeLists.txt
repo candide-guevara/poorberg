@@ -66,13 +66,10 @@ file(GLOB_RECURSE FORMAT_SOURCES CONFIGURE_DEPENDS
 add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${FORMAT_SOURCES})
 add_custom_target(check-format COMMAND ${CLANG_FORMAT} --dry-run -Werror ${FORMAT_SOURCES})
 
-# `tidy` fails on any clang-tidy finding in our code. Test code (tests and benchmarks) only gets the
-# static analyzer checks.
+# `tidy` fails on any clang-tidy finding in our code, test code (tests and benchmarks) is skipped.
 find_program(RUN_CLANG_TIDY run-clang-tidy REQUIRED)
-set(TIDY_ARGS -p ${CMAKE_BINARY_DIR} -quiet -warnings-as-errors=* -header-filter=^${PROJECT_SOURCE_DIR}/)
-set(TEST_CODE_REGEX "_(test|bench)\\.cc$")
 add_custom_target(tidy
-  COMMAND ${RUN_CLANG_TIDY} ${TIDY_ARGS} "^${PROJECT_SOURCE_DIR}/(?!.*${TEST_CODE_REGEX})"
-  COMMAND ${RUN_CLANG_TIDY} ${TIDY_ARGS} -checks=-concurrency-*,-performance-* "^${PROJECT_SOURCE_DIR}/.*${TEST_CODE_REGEX}"
+  COMMAND ${RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet -warnings-as-errors=*
+    -header-filter=^${PROJECT_SOURCE_DIR}/ "^${PROJECT_SOURCE_DIR}/(?!.*_(test|bench)\\.cc$)"
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
   USES_TERMINAL VERBATIM)

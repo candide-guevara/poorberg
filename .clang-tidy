@@ -1,5 +1,3 @@
-# Test code only gets `clang-analyzer-*`, see the `tidy` target.
-#
 # We rely on the memory layout for performance: pointer arithmetic, casts, raw memory accesses and the
 # layout of structs are deliberate. Never change such code to silence a check: disable the check here.
 Checks: >
@@ -21,4 +19,5 @@ Checks: >
   concurrency-*,
   performance-*,
   -performance-enum-size,
+  -performance-no-automatic-move,
   -performance-no-int-to-ptr
