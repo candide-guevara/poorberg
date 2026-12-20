@@ -21,11 +21,16 @@ The goal of this project is to create a financial analysis app based on a homegr
 * No magic values: where reasonable, tests (and code) must use the constants defined in the code instead of duplicating
   their values, so that changing a single constant propagates everywhere. Golden outputs tied to a configuration must
   `static_assert` the configuration they assume.
+* When touching proto message definitions, make sure field names and field ids are NEVER re-used (aka use `reserved`).
 
 ## Generated binaries
 
 * Disable exception support, we will handle errors using `absl::Status`.
-* We will ultimately produce a standalone statically linked binary, always enable LTO.
+* We will ultimately produce a standalone statically linked binary, release builds enable LTO.
 * Use the clang toolchain and standard libraries.
-* Use CMake + Ninja for building code. Build artifacts go wherever `build/` points to.
+* Use CMake + Ninja for building code, the build flavors are the presets of `CMakePresets.json`. Build artifacts go
+  wherever `build/` points to.
+* Dependencies are built from source with the same compiler and flags as our code.
+* TODO: decide how to statically link the dependencies that cannot easily be built from source (eg. OpenSSL, Arch only
+  ships it as a shared library). Until then, nothing is statically linked.
 
