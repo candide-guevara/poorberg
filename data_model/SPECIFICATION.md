@@ -1,33 +1,35 @@
 # Folder specs
 
-The goal of this folder is to define the datamodel used to represent financial data.
-What we call the "datamodel" (or simply model) is a set of protobuf message definitions and a set of custom options.
-This document explains how to turn this source files into a working DB to store financial data.
+The goal of this folder is to define the datamodel used to represent financial data. What we call
+the "datamodel" (or simply model) is a set of protobuf message definitions and a set of custom
+options. This document explains how to turn this source files into a working DB to store financial
+data.
 
 IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the repository root.
 
 ## Goals
 
 * The datamodel must be space efficient.
-* The datamodel must be optimized for read heavy workloads.
-  Tradeoffs in write performance ar OK if they can be justified by speeding-up the reads.
+* The datamodel must be optimized for read heavy workloads. Tradeoffs in write performance ar OK if
+  they can be justified by speeding-up the reads.
 * The datamodel must have built-in consistency checks and be normalized to reduce replication.
-* The datamodel must be queriable by fast-cheap AI agents (ex claude-sonnet).
-  This means the description of the model should be short and its semantics should be simple.
+* The datamodel must be queriable by fast-cheap AI agents (ex claude-sonnet). This means the
+  description of the model should be short and its semantics should be simple.
 
 ### Limitations
 
-* We are not Bloomberg: perfect data and precise representation of the complexity of an instrument are out of reach.
-  Instead we will focus on being 99% correct and introduce simplifications to standardize instruments
-  across several dimensions to allow analytics.
-  * For complex non-standard semantics the model has an annotation system to add text that can be understood
-    by humans and AI agents.
+* We are not Bloomberg: perfect data and precise representation of the complexity of an instrument
+  are out of reach. Instead we will focus on being 99% correct and introduce simplifications to
+  standardize instruments across several dimensions to allow analytics.
+  * For complex non-standard semantics the model has an annotation system to add text that can be
+    understood by humans and AI agents.
 
 ### Best effort
 
-* To save space, decimal values are represented using single precision.
-  We may loose precision for big numbers like a company revenue. That is OK.
-* Where resolution or precise time does not affect correctness, we translate time to timezone-agnostic dates.
+* To save space, decimal values are represented using single precision. We may loose precision for
+  big numbers like a company revenue. That is OK.
+* Where resolution or precise time does not affect correctness, we translate time to
+  timezone-agnostic dates.
 
 
 ## Bootstrapping
@@ -38,50 +40,54 @@ Each time important modifications are done to the model we must run the bootstra
 
 * Fix typos in comments and this document.
 * Fix proto syntax errors, missing includes and everything need for `protoc` to run successfully.
-* Are the semantics of the model not clear (not enough comments, bad naming)? Ask me questions to improve it.
-* Do you think the model is too oversimplfied in some aspect? (aka model lacks something fundamental about a particular financial asset).
+* Are the semantics of the model not clear (not enough comments, bad naming)? Ask me questions to
+  improve it.
+* Do you think the model is too oversimplfied in some aspect? (aka model lacks something fundamental
+  about a particular financial asset).
 * Are some of the enums defining a non-sensical taxonomy?
 
-To run a smoke test of how good the model is at capturing financial facts, try to see how you would represent real data like:
+To run a smoke test of how good the model is at capturing financial facts, try to see how you would
+represent real data like:
 
 * Can it represent accurately the reverse triangular merger used to create Alphabet from Google?
-* Can it represent accurately the reverse morris trust used by Lockheed Martin to divest the business that merged with Leidos?
+* Can it represent accurately the reverse morris trust used by Lockheed Martin to divest the
+  business that merged with Leidos?
 * Can it capture the main details of a standard ETF filling like for VT?
-* Can the earnings report from companies in different sectors be represented in the model? Take for example
-  a financial company like JPM and a defense company like RHM.
+* Can the earnings report from companies in different sectors be represented in the model? Take for
+  example a financial company like JPM and a defense company like RHM.
 
 
 ## Generate code
 
-We need to turn a bunch of proto messages into a working DB with a usable API to query and store financial data.
-`../storage/raw` contains a low level blob storage system that will handle the physical storage and retrieval.
-The low level storage is based around teh concept of an `IdTree` that maps numerical IDs to blobs.
-Those blobs will be length prefixed protos in wire format. Use variable length integer encoding for the length.
+We need to turn a bunch of proto messages into a working DB with a usable API to query and store
+financial data. `../storage/raw` contains a low level blob storage system that will handle the
+physical storage and retrieval. The low level storage is based around teh concept of an `IdTree`
+that maps numerical IDs to blobs. Those blobs will be length prefixed protos in wire format. Use
+variable length integer encoding for the length.
 
 The following guidelines apply to all sections below:
 
 * Add meaningful comments to the generated code, do not simply copy my pseudo-code verbatim.
 
-Although generating code using AI is not a deterministic process, we do want the generation process to
-consistenly produce correct, performant code that follows the designer intent. The following protocol
-should be followed:
+Although generating code using AI is not a deterministic process, we do want the generation process
+to consistenly produce correct, performant code that follows the designer intent. The following
+protocol should be followed:
 
 * Generate code for each of the subsections below INDENPENDENTLY. Split generated code in child
   subfolders where it makes sense.
 * For each subsection, spawn a fresh subagent and ask it to generate the code and unittests.
 * Spawn a fresh subagent to review to code generated and make sure it is correct and follows intent.
-  Let the reviewer and author agent iterate until they converge. Create a commit to checkpoint progress.
-* Spawn a fresh subagent to audit the code, look for MEANINGFUL performance benches and
-  implement them. Benches must be targetted to measure the subsection being worked on, avoid any
-  external dependency when reasonable. The subagent may decide there are no meaningful metrics
-  to create benches for, that is OK. In that case skip the following steps about optimizing,
-  otherwise create a commit to checkpoint progress.
-* Spawn a fresh subagent to audit the code, look for low hanging perf optimizations,
-  implement them and measure their impact against the subsection benches. Create a commit to
-  checkpoint progress.
-* Spawn a fresh subagent to audit the code and author a short SPECIFICATION.md doc for the
-  folder to be consumed by humans and AI agents working on the code. Create a commit to
-  checkpoint progress.
+  Let the reviewer and author agent iterate until they converge. Create a commit to checkpoint
+  progress.
+* Spawn a fresh subagent to audit the code, look for MEANINGFUL performance benches and implement
+  them. Benches must be targetted to measure the subsection being worked on, avoid any external
+  dependency when reasonable. The subagent may decide there are no meaningful metrics to create
+  benches for, that is OK. In that case skip the following steps about optimizing, otherwise create
+  a commit to checkpoint progress.
+* Spawn a fresh subagent to audit the code, look for low hanging perf optimizations, implement them
+  and measure their impact against the subsection benches. Create a commit to checkpoint progress.
+* Spawn a fresh subagent to audit the code and author a short SPECIFICATION.md doc for the folder to
+  be consumed by humans and AI agents working on the code. Create a commit to checkpoint progress.
 
 Use common sense and adapt the protocol when iterating with already existing code.
 
@@ -97,9 +103,9 @@ message Foo {
 }
 ```
 
-This means that the low level storage will contain an IdTree named `FooTable` whose
-blobs will be serialized instances of `Foo`. Under `../storage/db`, we will create
-an API to manipulate all the Idtrees:
+This means that the low level storage will contain an IdTree named `FooTable` whose blobs will be
+serialized instances of `Foo`. Under `../storage/db`, we will create an API to manipulate all the
+Idtrees:
 
 ```
 class ModelStorage {
@@ -127,15 +133,15 @@ For readability (aka to make the intent evident in the code) we split the API in
 methods that will live in different header files. This must be a zero cost abstraction meaning that
 casting is free: `WriteModelStorage& From(ModelStorage&) { return static_cast...; }`.
 
-Another added benefit is to shorten the amount of code an agent needs to know to read data.
-This will be handy when asking cheaper AI models to generate queries from prompts.
+Another added benefit is to shorten the amount of code an agent needs to know to read data. This
+will be handy when asking cheaper AI models to generate queries from prompts.
 
 #### About ID fields when reading/writing
 
-All blobs to be stored in an IdTree have `id` as their first field.
-`id` is useful only by code manipulating the data, in the DB the ID is stored in the IdTree so
-it does not need to be stored twice. This means that methods in `ModelStorage` should clear it
-when before persisting the blob and set it after reading it.
+All blobs to be stored in an IdTree have `id` as their first field. `id` is useful only by code
+manipulating the data, in the DB the ID is stored in the IdTree so it does not need to be stored
+twice. This means that methods in `ModelStorage` should clear it when before persisting the blob and
+set it after reading it.
 
 #### Special model metadata
 
@@ -147,17 +153,17 @@ DataModel ReadMetadata() const;
 DataModel SetUpdateTime(absl::Time) const;
 ```
 
-Since the model data and generated code manipulating such data may not originate from the same git commit,
-when opening the datamodel files the generated code must make sure it is compatible.
+Since the model data and generated code manipulating such data may not originate from the same git
+commit, when opening the datamodel files the generated code must make sure it is compatible.
 
 ### Validation before writing
 
 Messages in the data model have been annotated with custom options that define additional
-constraints on some fields. See `meta.proto`. Code should implement validation logic to
-enforce the constraints before any blob is persisted. Validation logic will be structured
-in 2 different passes: message content (constraints that can be checked only by looking at
-the proto message) and relational (constraints of the message with respect to what is
-already in the DB). Validation logic will be in a separate compilation unit.
+constraints on some fields. See `meta.proto`. Code should implement validation logic to enforce the
+constraints before any blob is persisted. Validation logic will be structured in 2 different passes:
+message content (constraints that can be checked only by looking at the proto message) and
+relational (constraints of the message with respect to what is already in the DB). Validation logic
+will be in a separate compilation unit.
 
 #### Validating message content constraints
 
@@ -165,25 +171,24 @@ For each blob to persist, generate a `absl::Status ValidateFooContent(const Foo&
 
 #### Validating relational constraints
 
-For each blob to persist, generate a `absl::Status ValidateFooRelational(const Foo&, const ReadIf&)` helper function.
-`ReadIf` will be an interface shim to introduced to decouple the validation code from the storage code.
-The prod implementation will simply be a death simple wrapper around `ModelStorage`.
+For each blob to persist, generate a `absl::Status ValidateFooRelational(const Foo&, const ReadIf&)`
+helper function. `ReadIf` will be an interface shim to introduced to decouple the validation code
+from the storage code. The prod implementation will simply be a death simple wrapper around
+`ModelStorage`.
 
 #### Keeping fields ordered
 
 AFAIK fields in a proto message wire format can appear in any order instead of always following the
-order of increasing field ID. Validators must make sure fields are ordered. This is important
-as some optimizations will depend on it.
+order of increasing field ID. Validators must make sure fields are ordered. This is important as
+some optimizations will depend on it.
 
 ### Accessing comments and notes
 
-Look at `notes.proto`, it describes a distinct DB for storing notes about fields
-when the semantics are too complex for the message proto to capture, to link
-data to sources, ...
+Look at `notes.proto`, it describes a distinct DB for storing notes about fields when the semantics
+are too complex for the message proto to capture, to link data to sources, ...
 
-The API layer will bridge the gap between the 2 databases and present them
-conceptually as one. However core functionality MUST be available without access
-to the notes DB.
+The API layer will bridge the gap between the 2 databases and present them conceptually as one.
+However core functionality MUST be available without access to the notes DB.
 
 Note: When using `protoc` make sure comments are saved in the generated code.
 
@@ -191,10 +196,10 @@ Note: When using `protoc` make sure comments are saved in the generated code.
 
 Introduce the following helper functions make extracting comments easy.
 
-* `absl::StatusOr<std::string> PrintDescWithComments(absl::string_view msg_name, bool include_nested)`
-  to print a proto message definition with its comments. `msg_name` can point to a
-  nested message (aka `Foo.Bar`). We tolerate using the Idtree name (aka `FooTable` is equivalent
-  to `Foo`). Also add an overload that accepts the `Descriptor`.
+* `absl::StatusOr<std::string> PrintDescWithComments(absl::string_view msg_name, bool
+  include_nested)` to print a proto message definition with its comments. `msg_name` can point to a
+  nested message (aka `Foo.Bar`). We tolerate using the Idtree name (aka `FooTable` is equivalent to
+  `Foo`). Also add an overload that accepts the `Descriptor`.
 * `absl::StatusOr<std::string> GetFieldComments(absl::string_view name)` to print the comments
   attached to a field (aka `Foo.Bar.baz` or `FooTable.Bar.baz`). Also add an overload that accepts
   the `FieldDescriptor`.
@@ -203,10 +208,11 @@ Introduce the following helper functions make extracting comments easy.
 
 Introduce a helper class wrapping an unowned `ModelStorage*` that provides the methods:
 
-* `absl::StatusOr<std::string> PrintProtoWithNotes(uint32 id, absl::string_view msg_name, bool include_nested)`
-  to print a proto message instance with its notes. `msg_name` can point to a nested message.
-  The returned string will use the prototxt format (aka https://protobuf.dev/reference/protobuf/textformat-spec/)
-  and notes will be rendered as leading comments. Like this:
+* `absl::StatusOr<std::string> PrintProtoWithNotes(uint32 id, absl::string_view msg_name, bool
+  include_nested)` to print a proto message instance with its notes. `msg_name` can point to a
+  nested message. The returned string will use the prototxt format (aka
+  https://protobuf.dev/reference/protobuf/textformat-spec/) and notes will be rendered as leading
+  comments. Like this:
 
 ```
 # Type: <see FieldNote.Type>
@@ -237,13 +243,13 @@ struct PodNote {
 
 ### Higher level read primitives
 
-We want to enable higher level read primitives to allow accessing data using finance
-concepts like tickers.
+We want to enable higher level read primitives to allow accessing data using finance concepts like
+tickers.
 
 #### Linking tickers, securities, companies
 
-Create a vector containing `TickerIndexValue` elements for all non-delisted tickers in the DB.
-This is zero copy strings just point into the mmap'ed file.
+Create a vector containing `TickerIndexValue` elements for all non-delisted tickers in the DB. This
+is zero copy strings just point into the mmap'ed file.
 
 ```
 struct TickerIndexValue {
@@ -262,11 +268,11 @@ struct TickerIndexValue {
 
 Indexes are never stored physically in the DB, instead they are built on the fly.
 
-We can make very compact indexes by relying on the fact that strings in the mmap'ed file are
-stable until all reader scopes are destroyed. This means we can avoid any string copy and
-simply point to the buffer. Once exception is indexing short strings with a fixed length
-(this property is guaranteed by the validators). In this case we can copy a string less
-than 16 bytes long instead of using `absl::string_view`.
+We can make very compact indexes by relying on the fact that strings in the mmap'ed file are stable
+until all reader scopes are destroyed. This means we can avoid any string copy and simply point to
+the buffer. Once exception is indexing short strings with a fixed length (this property is
+guaranteed by the validators). In this case we can copy a string less than 16 bytes long instead of
+using `absl::string_view`.
 
 Implement a class `ModelIndexes` to build and query indexes. It will be a member of `ModelStorage`.
 It will build the following indexes:
@@ -275,21 +281,21 @@ It will build the following indexes:
 * A multimap from active isin codes to pointers into the corresponding `TickerIndexValue`.
 * A multimap from non-delisted ticker codes to pointers into the corresponding `TickerIndexValue`.
 * An ordered list of pairs: active company names, pointer into the corresponding `TickerIndexValue`.
-  * This is a list so prefix searches can use binary search and regex searches
-    are just a brute force linear scans.
+  * This is a list so prefix searches can use binary search and regex searches are just a brute
+    force linear scans.
 
 #### Fast indexing building
 
-Most of the time fields to be indexed are among the first fields in a proto message.
-Where it make sense, generate special proto wire format deserializers that will just yield
-what is needed for indexing instead of parsing the whole blob.
+Most of the time fields to be indexed are among the first fields in a proto message. Where it make
+sense, generate special proto wire format deserializers that will just yield what is needed for
+indexing instead of parsing the whole blob.
 
 #### Currency conversion
 
 The datamodel contains average FX rates over periods of time in order to answer questions like:
-"what was the revenue of GOOG in 2025 in CHF?". In that example we should look at the pair
-USD-CHF and take the average FX rate for 2025 (or approximate the best we can). We will
-introduce an API to hide the details of FX.
+"what was the revenue of GOOG in 2025 in CHF?". In that example we should look at the pair USD-CHF
+and take the average FX rate for 2025 (or approximate the best we can). We will introduce an API to
+hide the details of FX.
 
 ```
 class FXHelper {
@@ -309,18 +315,18 @@ private:
 
 ### Extending `protoc`
 
-Given that we know the buffers containing wire format protos will remain stable, we can
-extend `protoc` for our read-heavy workloads.
+Given that we know the buffers containing wire format protos will remain stable, we can extend
+`protoc` for our read-heavy workloads.
 
 #### Zero heap allocation for strings
 
-Newer versions of protobuf allow to generate code for strings exposing `absl::string_view`
-instead of `std::string`. AFAIK we can create a `protoc` extension to tweak the deserializer
-code not to copy strings but point inside the wire format buffer.
+Newer versions of protobuf allow to generate code for strings exposing `absl::string_view` instead
+of `std::string`. AFAIK we can create a `protoc` extension to tweak the deserializer code not to
+copy strings but point inside the wire format buffer.
 
-To be on the safe side, the generated message classes should not contain the standard
-string field mutating methods. Instead we will force memory lifetime management into the caller
-by only emitting methods to swap string fields:
+To be on the safe side, the generated message classes should not contain the standard string field
+mutating methods. Instead we will force memory lifetime management into the caller by only emitting
+methods to swap string fields:
 
 ```
 // Return the old string contained in the message.
@@ -333,8 +339,8 @@ Of course, when serializing to wire format, we will copy the strings to the buff
 
 #### Validating no circular dependencies
 
-Once `proto` has generated code we can use it to get access to the constraints defined
-in custom options. Write a simple helper binary to check there are no circular dependencies like:
+Once `proto` has generated code we can use it to get access to the constraints defined in custom
+options. Write a simple helper binary to check there are no circular dependencies like:
 
 ```
 message Foo {
@@ -354,49 +360,47 @@ If the helper binary returns errors, stop and prompt the human.
 
 ### Higher level write primitives
 
-The `WriteModelStorage` API should unify data and notes to write both together.
-Update the methods to accept a `std::optional` `FieldNote` and `std::vector<Strings>`.
-You will have to solve the chicken and egg problem of the string IDs not being defined
-before we persist them to storage.
+The `WriteModelStorage` API should unify data and notes to write both together. Update the methods
+to accept a `std::optional` `FieldNote` and `std::vector<Strings>`. You will have to solve the
+chicken and egg problem of the string IDs not being defined before we persist them to storage.
 
-In any case always start by persisting data, then the strings and finally the field notes.
-That way an error midway should leave both DBs in a consistent state.
+In any case always start by persisting data, then the strings and finally the field notes. That way
+an error midway should leave both DBs in a consistent state.
 
 #### Note validation
 
-Since a note refers to a message instance using field IDs and repeated elements indexes,
-there is the risk of both DBs running out of sync.
+Since a note refers to a message instance using field IDs and repeated elements indexes, there is
+the risk of both DBs running out of sync.
 
 Introduce the following helper function make writing notes safe.
 
-* `absl::Status ValidateNotes(const Message& data, const FieldNote& note)`
-  to check that `note` points to actual fields inside `data`.
+* `absl::Status ValidateNotes(const Message& data, const FieldNote& note)` to check that `note`
+  points to actual fields inside `data`.
 
-In the "upsert" methods of `WriteModelStorage` we need to add additional checks in case
-of updateing an existing key.
+In the "upsert" methods of `WriteModelStorage` we need to add additional checks in case of updateing
+an existing key.
 
 * If the call does not contain `FieldNote` then check the existing note matches the new value.
-* If the call does not contain `FieldNote` and the data repeated fields (especially ones tagged
-  with `Consistency.OVERLAID`) then compare the old and new data to determine whether some notes
-  may not be valid anymore since they use an old index.
+* If the call does not contain `FieldNote` and the data repeated fields (especially ones tagged with
+  `Consistency.OVERLAID`) then compare the old and new data to determine whether some notes may not
+  be valid anymore since they use an old index.
 
 If these checks fail then abort the write. Do them at the beggining before anything is written.
 
 #### Compaction
 
-`WriteModelStorage` should expose a compaction API (see `../storage/raw/compaction.h`) that
-process both data and notes.
+`WriteModelStorage` should expose a compaction API (see `../storage/raw/compaction.h`) that process
+both data and notes.
 
-It will run a vanilla compaction on the data. Then scan all field notes making sure they are
-in the data DB, if not then it can clear the field not entry in the IdTree and blob. Finally,
-run a compaction in the note DB.
+It will run a vanilla compaction on the data. Then scan all field notes making sure they are in the
+data DB, if not then it can clear the field not entry in the IdTree and blob. Finally, run a
+compaction in the note DB.
 
 ### C API shim
 
-C++ is a pain to interop with, for this reason we introduce an "extern C" shim API to exposing
-high level storage APIs and proto messages. The shim should be a zero-cost abstraction that LTO
-can optimize away. The transformation from C++ to C should be quite straightforward, here is an
-example:
+C++ is a pain to interop with, for this reason we introduce an "extern C" shim API to exposing high
+level storage APIs and proto messages. The shim should be a zero-cost abstraction that LTO can
+optimize away. The transformation from C++ to C should be quite straightforward, here is an example:
 
 ```
 // absl::Status ModelStorage::ReadFoo(uint32_t id, Foo* out)
@@ -418,15 +422,15 @@ option instead of the AI agent emitting the C code for every proto message defin
 
 ### Embedding python
 
-We need an interace to the datamodel that AI agents can use efficeintly and is flexible for general use.
-We introduce a `ScriptableModelStorage` class that presents an API that accepts python scripts
+We need an interace to the datamodel that AI agents can use efficeintly and is flexible for general
+use. We introduce a `ScriptableModelStorage` class that presents an API that accepts python scripts
 to query and manipulate data.
 
 The python scripts should not be able to write to the model. Of course this is very hard to enforce,
 the script can just manipulate files using the posix file API, protection is best effort.
 
-All proto messages deserialized while executing the script will use a single protobuf arena,
-when the execution ends we can clear the arena in 1 go.
+All proto messages deserialized while executing the script will use a single protobuf arena, when
+the execution ends we can clear the arena in 1 go.
 
 ```
 class ScriptableModelStorage {
@@ -445,35 +449,35 @@ AFAIK we can embed a statically linked python interpreter.
 
 #### Python interop with C++
 
-We previously introduced a C shim API so that we can create a module wrapping `ModelStorage`
-to be imported by the script.
+We previously introduced a C shim API so that we can create a module wrapping `ModelStorage` to be
+imported by the script.
 
 #### Python interop with protobuf
 
-The important part here is to implement zero-copy, zero-serialization/deserialization interoperability
-where reasonable.
+The important part here is to implement zero-copy, zero-serialization/deserialization
+interoperability where reasonable.
 
 For this reason, instead of using `protoc` to generate python code, we will use the C shim API to
 manipulate data on the C++ side and just present python with an opaque pointer. We will generate
 python module to wrap the C API for all proto message definitions. It will expose only read methods.
 
-TIP: If python code generation can be made deterministic by implementing a `protoc` extension, use this
-option instead of the AI agent emitting the python code for every proto message definition.
+TIP: If python code generation can be made deterministic by implementing a `protoc` extension, use
+this option instead of the AI agent emitting the python code for every proto message definition.
 
 #### Enabling cheapo AI models
 
-We need to make as easy as possible for cheap models to generate python scripts implementing
-complex queries to the model. Write `AGENTS_README.md` describing all details needed to use the
-scripting facility. This includes the API for the model storage API and proto message API.
+We need to make as easy as possible for cheap models to generate python scripts implementing complex
+queries to the model. Write `AGENTS_README.md` describing all details needed to use the scripting
+facility. This includes the API for the model storage API and proto message API.
 
-To verify `AGENTS_README.md` is actionable. Spawn a sonnet model and ask it to generate scripts
-to fullfil the following queries:
+To verify `AGENTS_README.md` is actionable. Spawn a sonnet model and ask it to generate scripts to
+fullfil the following queries:
 
 * What was the revenue of alphabet in Q32025?
 * Give the low and high price in 2025 for Merck Germany in EUR and USD.
 * Give me the top 3 ETFs by total assets that contain NVDA in their top 10 holdings.
 
-Of course at this point the DB is empty so we cannot actually run the scripts. An AI agent
-using a more advanced model will have to read the scripts and determine whether they correctly
-answer the query.
+Of course at this point the DB is empty so we cannot actually run the scripts. An AI agent using a
+more advanced model will have to read the scripts and determine whether they correctly answer the
+query.
 
