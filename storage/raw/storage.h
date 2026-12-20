@@ -125,6 +125,14 @@ class UnsafeRawStorage : public RawStorage {
   // Returns NOT_FOUND if any of the trees does not exist, the table is unchanged in that case.
   absl::Status DeleteIdTrees(const std::vector<std::string>& names);
 
+  // Replaces the blob of `key` by `buf`, then clears the `old_len` bytes of the old blob.
+  // The steps are ordered so that an interruption never leaves `key` pointing to a cleared blob:
+  // write the new blob, point `key` to it, then clear the old one.
+  // Returns NOT_FOUND if `key` does not exist (or was removed), INVALID_ARGUMENT if `len` is zero.
+  // If an error is returned the tree is unchanged and the space written for `buf` is cleared.
+  // Failing to clear the old blob only leaks its space until the next compaction, it is not an error.
+  absl::Status UpdateBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len, size_t old_len);
+
  private:
   // Replaces the `MemoryIdTreeTable` blob in place and reads it back.
   absl::Status WriteTreeTable(const std::vector<char>& blob);

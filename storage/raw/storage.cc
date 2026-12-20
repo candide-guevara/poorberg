@@ -166,6 +166,23 @@ absl::Status UnsafeRawStorage::DeleteIdTrees(const std::vector<std::string>& nam
   return WriteTreeTable(blob);
 }
 
+absl::Status UnsafeRawStorage::UpdateBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len,
+                                          size_t old_len) {
+  if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
+  const uint32_t old_offset = tree.Get(key);
+  if (old_offset == 0) return absl::NotFoundError(absl::StrCat("id ", key, " not found"));
+  ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
+  IdTreeReader writable = tree;
+  const absl::Status updated = IdTree::From(writable).Update(key, offset);
+  if (!updated.ok()) {
+    ClearFailedWrite(offset, len);
+    return updated;
+  }
+  const absl::Status cleared = handle_.UnsafeClear(old_offset, old_len);
+  LOG_IF(ERROR, !cleared.ok()) << "cannot clear the old blob of id " << key << ": " << cleared;
+  return absl::OkStatus();
+}
+
 absl::Status UnsafeRawStorage::WriteTreeTable(const std::vector<char>& blob) {
   ABSL_RETURN_IF_ERROR(handle_.UnsafeWrite(blob.data(), kTreeTableOffset, blob.size()).status());
   ABSL_ASSIGN_OR_RETURN(tree_table_, ReadTreeTable(handle_));

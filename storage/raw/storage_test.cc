@@ -184,6 +184,40 @@ TEST_F(StorageTest, WritesBlobsWithKeys) {
   EXPECT_THAT(raw.InsertBlob(prices, kSecondBlob.data(), kSecondBlob.size()), IsOkAndHolds(kKey + 2));
 }
 
+TEST_F(StorageTest, UpdatesBlobs) {
+  RawStorage raw = CreateOrDie({kPrices});
+  UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
+  MmapHandle::Scope scope = storage.WriteScope(false);
+  const IdTreeReader prices = TreeOf(storage, kPrices);
+  const uint32_t first = Write(storage, prices, kFirstBlob);
+  const uint32_t second = Write(storage, prices, kSecondBlob);
+  const char* const old_blob = *storage.ReadBlob(prices, first);
+
+  ASSERT_THAT(storage.UpdateBlob(prices, first, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()), IsOk());
+  EXPECT_EQ(Read(storage, prices, first, kSecondBlob.size()), kSecondBlob);
+  EXPECT_EQ(Read(storage, prices, second, kSecondBlob.size()), kSecondBlob);
+  // The old blob is cleared, its space is re-used by the next blob that fits.
+  EXPECT_NE(*storage.ReadBlob(prices, first), old_blob);
+  EXPECT_EQ(*storage.ReadBlob(prices, Write(storage, prices, kFirstBlob)), old_blob);
+}
+
+TEST_F(StorageTest, UpdateBlobErrorsLeaveTheTreeUnchanged) {
+  RawStorage raw = CreateOrDie({kPrices});
+  UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
+  MmapHandle::Scope scope = storage.WriteScope(false);
+  const IdTreeReader prices = TreeOf(storage, kPrices);
+  const uint32_t first = Write(storage, prices, kFirstBlob);
+  const char* const next_free = *storage.ReadBlob(prices, first) + kFirstBlob.size();
+
+  EXPECT_THAT(storage.UpdateBlob(prices, first + 1, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()),
+              StatusIs(absl::StatusCode::kNotFound));
+  EXPECT_THAT(storage.UpdateBlob(prices, first, kSecondBlob.data(), 0, kFirstBlob.size()),
+              StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_EQ(Read(storage, prices, first, kFirstBlob.size()), kFirstBlob);
+  // No blob was left behind.
+  EXPECT_EQ(*storage.ReadBlob(prices, Write(storage, prices, kSecondBlob)), next_free);
+}
+
 TEST_F(StorageTest, PersistsAcrossReopen) {
   uint32_t id = 0;
   {

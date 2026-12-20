@@ -31,6 +31,7 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 * A `MmapHandle` plus its `IdTreeTable`: named trees of blobs.
 * Callers must hold a scope around every call. `UnsafeRawStorage` groups the operations that invalidate pointers.
 * Table changes are all-or-nothing. The space of deleted trees and blobs is only reclaimed by compaction.
+* Updating a blob never leaves its id pointing to cleared space, even if interrupted.
 
 ## Compaction (`compaction.h`)
 
