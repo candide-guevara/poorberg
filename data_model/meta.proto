@@ -9,20 +9,17 @@ message DbMetadata {
   enum Type {
     UNDEFINED = 0;
     // Indicates that a table should be created from a proto message.
-    // The FIRST field of the proto message should be an integer id.
+    // The FIRST field of the proto message (aka field number 1) should be an uint32 named `id`.
     TABLE = 1;
-    // The field is a primary integer id.
-    // Ids must be unique, it should NEVER be recycled.
-    // The id is ALWAYS STRICTLY POSITIVE.
-    UNIQUE_PRIMARY_ID = 2;
-    FOREIGN_KEY = 3;
+    // This may apply to repeated fields in which case ALL the elements must satisfy the constraint.
+    FOREIGN_KEY = 2;
   }
   Type type = 1;
   // Keep empty for a self-referencing foreign key.
   string foreign_table = 2;
 }
 
-// Tags fields so that certain consistency checks are enforced by code.
+// Tags fields so that certain consistency checks are BEFORE a message is persisted.
 message Consistency {
   enum Type {
     // This enum value should never be persisted to storage.
@@ -81,8 +78,7 @@ message DataModel {
     minor = 2 [ (default) = { _uint32: 1 } ];
   }
   // The table should be a single row.
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID },
-                 (default) = { _uint32: 1 }];
+  uint32 id = 1 [(default) = { _uint32: 1 }];
   SchemaVersion schema_version = 2;
   sfixed64 updated_at = 3 [ (semantics) = { type: EPOCH_TS } ];
 }

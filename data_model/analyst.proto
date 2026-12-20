@@ -65,6 +65,6 @@ message AnalystForecast {
   }
   // From most to least recent year.
   repeated PerYear years = 2;
-  uint32 target_price_id = 3;
+  uint32 target_price_id = 3 [(db_meta) = { type: FOREIGN_KEY, table: "TargetPrice" }];
 }
 

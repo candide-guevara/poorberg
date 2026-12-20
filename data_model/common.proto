@@ -73,7 +73,7 @@ message ValueAndAdj {
 // That way MOST foreign keys to this table will need only 1 byte when serialized.
 message Currency {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   // ISO 4217 code, see https://www.iban.com/currency-codes
   string iso_id = 2 [(consistency) = { type: STR_ARRAY, len: 3 }];
   string full_name = 3;
@@ -84,7 +84,7 @@ message Currency {
 // Order IDs in accordance to their GDP (example: US goes first).
 message Country {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   // https://en.wikipedia.org/wiki/ISO_3166-1
   string iso_2 = 2 [(consistency) = { type: STR_ARRAY, len: 2 }];
   string iso_3 = 3 [(consistency) = { type: STR_ARRAY, len: 3 }];
@@ -100,14 +100,14 @@ message AccountingStandard {
     US_GAAP = 1;
     IFRS = 2;
   }
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   Family family = 2;
   string version = 3;
 }
 
 message MarketClassification {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   enum Type {
     UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
     // https://www.msci.com/indexes/index-resources/market-classification
@@ -138,7 +138,7 @@ message MarketClassification {
 // We only keep one revision per classification: the one which is in-force when the model got generated.
 message IndustryClassification {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   enum Type {
     UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
     // https://www.msci.com/indexes/index-resources/gics
@@ -170,7 +170,7 @@ message IndustryClassification {
 // (aka NYSE, NASDAQ should be amongs the first ones).
 message Exchange {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   // https://en.wikipedia.org/wiki/Market_Identifier_Code
   string mic = 2 [(consistency) = { type: STR_ARRAY, len: 4 }];
   string common_name = 3;
@@ -182,7 +182,7 @@ message Exchange {
 
 message Company {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
 
   message Details {
     string name = 1;
@@ -201,7 +201,7 @@ message Company {
 
 message Security {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   // https://www.isin.org/
   string isin = 2 [(consistency) = { type: STR_ARRAY, len: 12 }];
   enum Type {
@@ -231,7 +231,7 @@ message Ticker {
   // Tickers are not unique across all exchanges.
   // A single security can have multiple tickers.
   // For these reasons we need to introduce our own unique ID.
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   // ex: GOOG, AAPL...
   string ticker = 2;
   uint32 exchange_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Exchange" }];

@@ -7,35 +7,38 @@ import "data_model/meta.proto";
 
 message PriceSeries {
   option (db_meta) = { type: TABLE };
-  // Depending on the type of the series, this will be foreign key
-  // to a ticker, fund (for NAV series) or index.
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
   enum Type {
     UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
-    TICKER = 1;
+    STOCK = 1;
     NAV = 2;
     INDEX = 3;
   }
-  // The timestamp at which the history starts.
-  // For tickers this is the closing time of the exchange.
-  // For funds and indices this is the cut-off time defined in their latest methodology.
-  sfixed64 init_ts = 2 [(semantics) = { type: EPOCH_TS }];
-  // For compact storage we use Structure of Arrays instead of `Daily`.
-  // Add `day_offsets` to `init_date` to get the date at the i-th element of the array.
-  repeated uint32 day_offsets = 3;
-  repeated float closes = 4;
-  // Stored as deltas from the closing price following this formula:
-  // real_open = close * (1 + open / 1000)
-  // We may loose precision but we can store -/+5% amplitudes in 1 byte.
-  repeated sint32 opens = 5;
-  // Stored in thousands, rounded-up.
-  repeated uint32 volumes = 6;
+  message S {
+    // The timestamp at which the history starts.
+    // For tickers this is the closing time of the exchange.
+    // For funds and indices this is the cut-off time defined in their latest methodology.
+    sfixed64 init_ts = 1 [(semantics) = { type: EPOCH_TS }];
+    // Only for stocks.
+    optional uint32 ticker_id [(db_meta) = { type: FOREIGN_KEY, table: "Ticker" }];
+    // For compact storage we use Structure of Arrays instead of `Daily`.
+    // Add `day_offsets` to `init_date` to get the date at the i-th element of the array.
+    repeated uint32 day_offsets = 2;
+    repeated float closes = 3;
+    // Stored as deltas from the closing price following this formula:
+    // real_open = close * (1 + open / 1024)
+    // We may loose precision but we can store -/+5% amplitudes in 1 byte.
+    repeated sint32 opens = 4;
+    // Stored in thousands, rounded-up.
+    repeated uint32 volumes = 5;
+  }
+  // For stocks this array will contain more than 1 element if the stock trades under several tickers.
+  repeated S s = 2;
 }
 
 message TargetPrice {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
-  uint32 security_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
 
   message Point {
     int32 forecasted_at = 1 [(semantics) = { type: EPOCH_DAYS }];
@@ -51,13 +54,13 @@ message TargetPrice {
     uint32 ticker_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Ticker" }];
     repeated Point s = 3;
   }
-  repeated PerAnalyst = 3;
+  repeated PerAnalyst = 2;
 }
 
 // Average exchange rates for a given period.
 message AvgExchangeRate {
   option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: UNIQUE_PRIMARY_ID }];
+  uint32 id = 1;
   Period period = 2;
   message Rate {
     // Start of the window used to average the rate.
