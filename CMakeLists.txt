@@ -73,6 +73,8 @@ add_custom_target(format
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 add_custom_target(check-format
   COMMAND ${CLANG_FORMAT} --dry-run -Werror ${FORMAT_SOURCES}
+  # clang-format only reindents comments, see `ReflowComments` in `.clang-format`.
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/etc/line_length_checker ${FORMAT_SOURCES}
   COMMAND ${MARKDOWN_FORMATTER} --check
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 
