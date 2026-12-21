@@ -71,8 +71,19 @@ message MessageMetadata {
     // Indicates that a table should be created from a proto message.
     // The FIRST field of the proto message (aka field number 1) should be an uint32 named `id`.
     TABLE = 1;
+    // One table per `TABLE` message of the main DB, named after it (ex: `CompanyNotes`).
+    // The `id` field holds the id of the row it refers to in that table.
+    PER_TABLE = 2;
   }
   Type type = 1;
+  enum TableLocation {
+    UNDEFINED_TABLE_LOCATION = 0;
+    // The DB with the data needed for analytics.
+    MAIN = 1;
+    // The DB with the notes about the main DB data, see `notes.proto`.
+    NOTES = 2;
+  }
+  TableLocation location = 2;
 }
 
 // Annotations on an enum value.
@@ -103,7 +114,8 @@ extend google.protobuf.EnumValueOptions {
 // Contains metadata for the data model as a whole.
 message DataModel {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   message SchemaVersion {
     // Bump for NON backward compatible schema changes.

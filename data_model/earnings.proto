@@ -111,7 +111,8 @@ message Guidance {
 
 message Earnings {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
   // Metrics fundamental to some sectors only.

@@ -54,7 +54,8 @@ message SubjectiveMeasures {
 // We only care about forecasts for full years.
 message AnalystForecast {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   // The company that is being analyzed.
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];

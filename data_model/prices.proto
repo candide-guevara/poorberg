@@ -2,12 +2,12 @@ syntax = "proto3";
 package poorberg.data_model;
 option go_package = "./data_model";
 
-import "data_model/common.proto";
 import "data_model/meta.proto";
 
 message PriceSeries {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
   enum Type {
@@ -43,7 +43,8 @@ message PriceSeries {
 
 message TargetPrice {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
 
@@ -67,23 +68,22 @@ message TargetPrice {
 // Average exchange rates for a given period.
 message AvgExchangeRate {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
-  uint32 id = 1;
-  Period period = 2;
-  message Rate {
-    // Start of the window used to average the rate.
-    // The end time is the start of the next `Rate` element. Or now for the last element.
-    // Always lands on the WMR Closing Spot Rate time.
-    sfixed64 from_ts = 1 [(semantics) = { type: EPOCH_TS }];
-    float r = 2;
-    float stddev = 3;
-  }
+  // The currency converted from.
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
   message Pair {
-    // Currency ids.
-    uint32 from_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
-    uint32 to_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
-    repeated Rate rates = 3;
+    // The currency converted to.
+    uint32 to_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+    // Structure of arrays of monthly averages, longer periods are derived from them.
+    // Start of the month used to average the rate.
+    // The end time is the start of the next element, or one month later for the last element.
+    // Only closed months are stored: a month is added once it is over.
+    // Always lands on the WMR Closing Spot Rate time.
+    repeated sfixed64 from_ts = 2 [(semantics) = { type: EPOCH_TS }];
+    repeated float rates = 3;
+    repeated float stddevs = 4;
   }
-  repeated Pair pairs = 3;
+  repeated Pair pairs = 2;
 }

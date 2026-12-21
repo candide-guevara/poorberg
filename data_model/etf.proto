@@ -95,7 +95,8 @@ message FundDistribution {
 // The security can be a fund or an index.
 message FundComponentBreakdown {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
   message Report {
@@ -120,7 +121,8 @@ message FundReport {
 
 message Fund {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   // The security determines whether this is an ETF or mutual fund.
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
@@ -148,7 +150,8 @@ message IndexReport {
 
 message Index {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
   FundAssetsType asset_type = 2;

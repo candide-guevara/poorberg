@@ -12,13 +12,11 @@ import "data_model/meta.proto";
 
 message FieldNote {
   option (msg_meta) = {
-    type: TABLE
+    type: PER_TABLE,
+    location: NOTES
   };
-  uint32 id = 1;
-  // This points to the ID of a table in the main DB.
-  uint32 table_id = 2 [(db_meta) = { type: ADV_FOREIGN_KEY }];
-  // This points to an existing row in `table_id`.
-  uint32 row_id = 3 [(db_meta) = { type: ADV_FOREIGN_KEY }];
+  // The id of the noted row in the main DB table this notes table is named after.
+  uint32 id = 1 [(db_meta) = { type: ADV_FOREIGN_KEY }];
 
   enum Type {
     UNDEFINED_TYPE = 0;
@@ -47,12 +45,13 @@ message FieldNote {
     // A *few* short sentences.
     uint32 string_id = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Strings" }];
   }
-  repeated Note notes = 5;
+  repeated Note notes = 2;
 }
 
 message Strings {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: NOTES
   };
   uint32 id = 1;
   string msg = 2;

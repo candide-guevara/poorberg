@@ -107,7 +107,8 @@ message GuidedValue {
 // That way MOST foreign keys to this table will need only 1 byte when serialized.
 message Currency {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1;
   // ISO 4217 code, see https://www.iban.com/currency-codes
@@ -120,7 +121,8 @@ message Currency {
 // Order IDs in accordance to their GDP (example: US goes first).
 message Country {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1;
   // https://en.wikipedia.org/wiki/ISO_3166-1
@@ -133,7 +135,8 @@ message Country {
 
 message AccountingStandard {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   enum Family {
     UNDEFINED_FAMILY = 0;
@@ -147,7 +150,8 @@ message AccountingStandard {
 
 message MarketClassification {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1;
   enum Type {
@@ -181,7 +185,8 @@ message MarketClassification {
 // generated.
 message IndustryClassification {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1;
   enum Type {
@@ -215,7 +220,8 @@ message IndustryClassification {
 // (aka NYSE, NASDAQ should be amongst the first ones).
 message Exchange {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1;
   // https://en.wikipedia.org/wiki/Market_Identifier_Code
@@ -229,7 +235,8 @@ message Exchange {
 
 message Company {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1;
 
@@ -261,7 +268,8 @@ message Company {
 
 message Security {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   uint32 id = 1;
   // https://www.isin.org/
@@ -295,7 +303,8 @@ message Security {
 
 message Ticker {
   option (msg_meta) = {
-    type: TABLE
+    type: TABLE,
+    location: MAIN
   };
   // Tickers are not unique across all exchanges.
   // A single security can have multiple tickers.
