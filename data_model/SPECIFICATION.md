@@ -2,7 +2,7 @@
 
 The goal of this folder is to define the datamodel used to represent financial data. What we call
 the "datamodel" (or simply model) is a set of protobuf message definitions and a set of custom
-options. This document explains how to turn this source files into a working DB to store financial
+options. This document explains how to turn these source files into a working DB to store financial
 data.
 
 IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the repository root.
@@ -10,7 +10,7 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 ## Goals
 
 * The datamodel must be space efficient.
-* The datamodel must be optimized for read heavy workloads. Tradeoffs in write performance ar OK if
+* The datamodel must be optimized for read heavy workloads. Tradeoffs in write performance are OK if
   they can be justified by speeding-up the reads.
 * The datamodel must have built-in consistency checks and be normalized to reduce replication.
 * The datamodel must be queriable by fast-cheap AI agents (ex claude-sonnet). This means the
@@ -26,7 +26,7 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 
 ### Best effort
 
-* To save space, decimal values are represented using single precision. We may loose precision for
+* To save space, decimal values are represented using single precision. We may lose precision for
   big numbers like a company revenue. That is OK.
 * Where resolution or precise time does not affect correctness, we translate time to
   timezone-agnostic dates.
@@ -39,11 +39,11 @@ Each time important modifications are done to the model we must run the bootstra
 ### Fix the model conceptually
 
 * Fix typos in comments and this document.
-* Fix proto syntax errors, missing includes and everything need for `protoc` to run successfully.
+* Fix proto syntax errors, missing includes and everything needed for `protoc` to run successfully.
 * Are the semantics of the model not clear (not enough comments, bad naming)? Ask me questions to
   improve it.
-* Do you think the model is too oversimplfied in some aspect? (aka model lacks something fundamental
-  about a particular financial asset).
+* Do you think the model is too oversimplified in some aspect? (aka model lacks something
+  fundamental about a particular financial asset).
 * Are some of the enums defining a non-sensical taxonomy?
 
 To run a smoke test of how good the model is at capturing financial facts, try to see how you would
@@ -52,7 +52,7 @@ represent real data like:
 * Can it represent accurately the reverse triangular merger used to create Alphabet from Google?
 * Can it represent accurately the reverse morris trust used by Lockheed Martin to divest the
   business that merged with Leidos?
-* Can it capture the main details of a standard ETF filling like for VT?
+* Can it capture the main details of a standard ETF filing like for VT?
 * Can the earnings report from companies in different sectors be represented in the model? Take for
   example a financial company like JPM and a defense company like RHM.
 
@@ -61,7 +61,7 @@ represent real data like:
 
 We need to turn a bunch of proto messages into a working DB with a usable API to query and store
 financial data. `../storage/raw` contains a low level blob storage system that will handle the
-physical storage and retrieval. The low level storage is based around teh concept of an `IdTree`
+physical storage and retrieval. The low level storage is based around the concept of an `IdTree`
 that maps numerical IDs to blobs. Those blobs will be length prefixed protos in wire format. Use
 variable length integer encoding for the length.
 
@@ -70,17 +70,17 @@ The following guidelines apply to all sections below:
 * Add meaningful comments to the generated code, do not simply copy my pseudo-code verbatim.
 
 Although generating code using AI is not a deterministic process, we do want the generation process
-to consistenly produce correct, performant code that follows the designer intent. The following
+to consistently produce correct, performant code that follows the designer intent. The following
 protocol should be followed:
 
-* Generate code for each of the subsections below INDENPENDENTLY. Split generated code in child
+* Generate code for each of the subsections below INDEPENDENTLY. Split generated code in child
   subfolders where it makes sense.
 * For each subsection, spawn a fresh subagent and ask it to generate the code and unittests.
-* Spawn a fresh subagent to review to code generated and make sure it is correct and follows intent.
-  Let the reviewer and author agent iterate until they converge. Create a commit to checkpoint
-  progress.
+* Spawn a fresh subagent to review the generated code and make sure it is correct and follows
+  intent. Let the reviewer and author agent iterate until they converge. Create a commit to
+  checkpoint progress.
 * Spawn a fresh subagent to audit the code, look for MEANINGFUL performance benches and implement
-  them. Benches must be targetted to measure the subsection being worked on, avoid any external
+  them. Benches must be targeted to measure the subsection being worked on, avoid any external
   dependency when reasonable. The subagent may decide there are no meaningful metrics to create
   benches for, that is OK. In that case skip the following steps about optimizing, otherwise create
   a commit to checkpoint progress.
@@ -97,15 +97,18 @@ Some messages are tagged with custom options like this:
 
 ```
 message Foo {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = { type: TABLE, location: MAIN };
   uint32 id = 1;
   uint32 bar = 2;
 }
 ```
 
 This means that the low level storage will contain an IdTree named `FooTable` whose blobs will be
-serialized instances of `Foo`. Under `../storage/db`, we will create an API to manipulate all the
-Idtrees:
+serialized instances of `Foo`. The `location` decides which DB holds the IdTree: `MAIN` for the data
+DB and `NOTES` for the notes DB. A message tagged `PER_TABLE` yields one IdTree per `MAIN` table
+instead, named after it: `FieldNote` yields `FooNotes`.
+
+Under `../storage/db`, we will create an API to manipulate all the IdTrees:
 
 ```
 class ModelStorage {
@@ -140,8 +143,8 @@ will be handy when asking cheaper AI models to generate queries from prompts.
 
 All blobs to be stored in an IdTree have `id` as their first field. `id` is useful only by code
 manipulating the data, in the DB the ID is stored in the IdTree so it does not need to be stored
-twice. This means that methods in `ModelStorage` should clear it when before persisting the blob and
-set it after reading it.
+twice. This means that methods in `ModelStorage` should clear it before persisting the blob and set
+it after reading it.
 
 #### Special model metadata
 
@@ -172,8 +175,8 @@ For each blob to persist, generate a `absl::Status ValidateFooContent(const Foo&
 #### Validating relational constraints
 
 For each blob to persist, generate a `absl::Status ValidateFooRelational(const Foo&, const ReadIf&)`
-helper function. `ReadIf` will be an interface shim to introduced to decouple the validation code
-from the storage code. The prod implementation will simply be a death simple wrapper around
+helper function. `ReadIf` will be an interface shim introduced to decouple the validation code from
+the storage code. The prod implementation will simply be a dead simple wrapper around
 `ModelStorage`.
 
 #### Keeping fields ordered
@@ -194,7 +197,7 @@ Note: When using `protoc` make sure comments are saved in the generated code.
 
 #### Helper functions
 
-Introduce the following helper functions make extracting comments easy.
+Introduce the following helper functions to make extracting comments easy.
 
 * `absl::StatusOr<std::string> PrintDescWithComments(absl::string_view msg_name, bool
   include_nested)` to print a proto message definition with its comments. `msg_name` can point to a
@@ -230,7 +233,7 @@ foo {
 
 * `absl::StatusOr<PodNotes> GetFieldNotes(uint32 id, absl::string_view name)` to print the notes
   attached to a field (aka `Foo.bar[3].baz` or `FooTable.bar[3].baz`). `PodNotes` will be derived
-  from the `Notes` and `Strings` IdTrees like this:
+  from the `FooNotes` and `Strings` IdTrees like this:
 
 ```
 using PodNotes = std::vector<PodNote>;
@@ -270,9 +273,9 @@ Indexes are never stored physically in the DB, instead they are built on the fly
 
 We can make very compact indexes by relying on the fact that strings in the mmap'ed file are stable
 until all reader scopes are destroyed. This means we can avoid any string copy and simply point to
-the buffer. Once exception is indexing short strings with a fixed length (this property is
-guaranteed by the validators). In this case we can copy a string less than 16 bytes long instead of
-using `absl::string_view`.
+the buffer. One exception is indexing short strings with a fixed length (this property is guaranteed
+by the validators). In this case we can copy a string less than 16 bytes long instead of using
+`absl::string_view`.
 
 Implement a class `ModelIndexes` to build and query indexes. It will be a member of `ModelStorage`.
 It will build the following indexes:
@@ -286,7 +289,7 @@ It will build the following indexes:
 
 #### Fast indexing building
 
-Most of the time fields to be indexed are among the first fields in a proto message. Where it make
+Most of the time fields to be indexed are among the first fields in a proto message. Where it makes
 sense, generate special proto wire format deserializers that will just yield what is needed for
 indexing instead of parsing the whole blob.
 
@@ -300,11 +303,11 @@ hide the details of FX.
 ```
 class FXHelper {
 public:
-  // Return the average rate between `from` and `to` for the period ending at `t`s
+  // Return the average rate between `from` and `to` for the period ending at `t`
   // of length `period`.
   // This is a best effort approximation derived from available data.
   // Also introduce an overload using currency IDs.
-  absl::Status<float> FxRateAt(absl::Time t,
+  absl::StatusOr<float> FxRateAt(absl::Time t,
                                absl::string_view from,
                                absl::string_view to,
                                Period period);
@@ -331,8 +334,8 @@ methods to swap string fields:
 ```
 // Return the old string contained in the message.
 // It is up to the caller to make sure the buffers pointed by the return value and `new_str`
-// have the correct lifetime and are deleted appropiately.
-absl:string_view swap_myfield(absl::string_view new_str);
+// have the correct lifetime and are deleted appropriately.
+absl::string_view swap_myfield(absl::string_view new_str);
 ```
 
 Of course, when serializing to wire format, we will copy the strings to the buffer.
@@ -344,11 +347,11 @@ options. Write a simple helper binary to check there are no circular dependencie
 
 ```
 message Foo {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = { type: TABLE, location: MAIN };
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Bar" }];
 }
 message Bar {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = { type: TABLE, location: MAIN };
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Foo" }];
 }
 ```
@@ -372,12 +375,12 @@ an error midway should leave both DBs in a consistent state.
 Since a note refers to a message instance using field IDs and repeated elements indexes, there is
 the risk of both DBs running out of sync.
 
-Introduce the following helper function make writing notes safe.
+Introduce the following helper function to make writing notes safe.
 
 * `absl::Status ValidateNotes(const Message& data, const FieldNote& note)` to check that `note`
   points to actual fields inside `data`.
 
-In the "upsert" methods of `WriteModelStorage` we need to add additional checks in case of updateing
+In the "upsert" methods of `WriteModelStorage` we need to add additional checks in case of updating
 an existing key.
 
 * If the call does not contain `FieldNote` then check the existing note matches the new value.
@@ -385,7 +388,7 @@ an existing key.
   `Consistency.OVERLAID`) then compare the old and new data to determine whether some notes may not
   be valid anymore since they use an old index.
 
-If these checks fail then abort the write. Do them at the beggining before anything is written.
+If these checks fail then abort the write. Do them at the beginning before anything is written.
 
 #### Compaction
 
@@ -393,12 +396,12 @@ If these checks fail then abort the write. Do them at the beggining before anyth
 both data and notes.
 
 It will run a vanilla compaction on the data. Then scan all field notes making sure they are in the
-data DB, if not then it can clear the field not entry in the IdTree and blob. Finally, run a
+data DB, if not then it can clear the field note entry in the IdTree and blob. Finally, run a
 compaction in the note DB.
 
 ### C API shim
 
-C++ is a pain to interop with, for this reason we introduce an "extern C" shim API to exposing high
+C++ is a pain to interop with, for this reason we introduce an "extern C" shim API exposing high
 level storage APIs and proto messages. The shim should be a zero-cost abstraction that LTO can
 optimize away. The transformation from C++ to C should be quite straightforward, here is an example:
 
@@ -413,7 +416,7 @@ bool ModelStorage_ReadFoo(void* self, uint32_t id, void* out_pb, CStatus* out_er
 struct CStatus {
   int code;
   // Truncate larger messages.
-  char[256] msg;
+  char msg[256];
 };
 ```
 
@@ -422,7 +425,7 @@ option instead of the AI agent emitting the C code for every proto message defin
 
 ### Embedding python
 
-We need an interace to the datamodel that AI agents can use efficeintly and is flexible for general
+We need an interface to the datamodel that AI agents can use efficiently and is flexible for general
 use. We introduce a `ScriptableModelStorage` class that presents an API that accepts python scripts
 to query and manipulate data.
 
@@ -471,7 +474,7 @@ queries to the model. Write `AGENTS_README.md` describing all details needed to 
 facility. This includes the API for the model storage API and proto message API.
 
 To verify `AGENTS_README.md` is actionable. Spawn a sonnet model and ask it to generate scripts to
-fullfil the following queries:
+fulfill the following queries:
 
 * What was the revenue of alphabet in Q32025?
 * Give the low and high price in 2025 for Merck Germany in EUR and USD.
