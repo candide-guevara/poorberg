@@ -19,10 +19,20 @@ message AnalystEstimate {
   Value diluted_eps = 2;
   // See `CashFlowStatement.fcf`.
   Value fcf = 3;
-  Value total_liabilities = 4;
   // Other companies that the analyst considers as competitors or comparable.
-  repeated uint32 peer_ids = 5 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
-  SubjectiveMeasures subjective = 6;
+  repeated uint32 peer_ids = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  SubjectiveMeasures subjective = 5;
+
+  // Sector metrics, see `Earnings.Financials_Banks` and `Earnings.Financials_Insurance`.
+  message Financials_Banks {
+    Value net_interest_income = 1;
+    Value non_interest_revenue = 2;
+  }
+  message Financials_Insurance {
+    Value combined_ratio = 1;
+  }
+  Financials_Banks financials_banks = 6;
+  Financials_Insurance financials_insurance = 7;
 }
 
 // These are subjective measures that cannot be perfectly proven by fundamentals.

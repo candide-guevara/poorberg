@@ -107,6 +107,17 @@ message Guidance {
   GuidedValue capex = 11;
   // Effective tax rate, between [0,1].
   GuidedValue tax_rate = 12;
+
+  // Sector metrics, see `Earnings.Financials_Banks` and `Earnings.Financials_Insurance`.
+  message Financials_Banks {
+    GuidedValue net_interest_income = 1;
+    GuidedValue non_interest_revenue = 2;
+  }
+  message Financials_Insurance {
+    GuidedValue combined_ratio = 1;
+  }
+  Financials_Banks financials_banks = 13;
+  Financials_Insurance financials_insurance = 14;
 }
 
 message Earnings {
@@ -122,13 +133,13 @@ message Earnings {
   // definition.
 
   // Heavy industries and other companies working on long term contracts.
-  message Industrial {
+  message Industrials_CapitalGoods {
     // KPI: value of the orders received but not yet fulfilled.
     Value backlog = 1;
     // KPI: value of the new orders received during the period.
     Value order_intake = 2;
   }
-  message Bank {
+  message Financials_Banks {
     // Interest earned on loans and securities minus interest paid on deposits and debt.
     Value net_interest_income = 1;
     // Fees, commissions, trading and all other revenue that is not interest.
@@ -140,7 +151,7 @@ message Earnings {
     // Attributable to the shareholders, excludes minority interests.
     Value total_equity = 6;
   }
-  message Insurance {
+  message Financials_Insurance {
     // KPI under IFRS.
     Value gross_written_premiums = 1;
     // KPI: (claims + expenses) / earned premiums.
@@ -158,9 +169,9 @@ message Earnings {
     BalanceSheet balance_sheet = 3;
     CashFlowStatement cash_flow = 4;
     repeated Guidance guidances = 5;
-    Industrial industrial = 6;
-    Bank bank = 7;
-    Insurance insurance = 8;
+    Industrials_CapitalGoods industrials_capital_goods = 6;
+    Financials_Banks financials_banks = 7;
+    Financials_Insurance financials_insurance = 8;
   }
   // Ordered by decreasing report end date.
   // Second sorting key is the period type.

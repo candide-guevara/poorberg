@@ -37,13 +37,11 @@ message Consistency {
     // This integer must always be > 0.
     STRICTLY_POSITIVE = 2;
     // This string field has always a fixed length of `len`.
-    // If the value may not exist, `missing` is the value to use in such case.
+    // If the value may not exist, the field has a `(default)` used in such case.
     STR_ARRAY = 3;
   }
   Type type = 1;
   uint32 len = 2;
-  // Has the same length as the field values and must be invalid for the field's standard.
-  string missing = 3;
 }
 
 // Added semantics to a field.
@@ -60,8 +58,14 @@ message SemanticsTag {
   Type type = 1;
 }
 
+// The value of a field when it is not set.
+// The caller is responsible for setting the defaults before writing a row: a stored row never holds
+// an unset field that has a default.
 message DefaultValue {
   uint32 _uint32 = 1;
+  // For `STR_ARRAY` fields, this is the value for missing data: it must have a length of `len` and
+  // be invalid for the field's standard.
+  string _string = 2;
 }
 
 // Annotations on a whole proto message.
@@ -119,10 +123,10 @@ message DataModel {
   };
   message SchemaVersion {
     // Bump for NON backward compatible schema changes.
-    uint32 major = 1 [(default) = { _uint32: 1 }];
+    uint32 major = 1 [(default) = { _uint32: 1 }, (consistency) = { type: STRICTLY_POSITIVE }];
     // Bump for backward compatible schema changes.
     // Examples: backward compatible change on a proto message, add a new table...
-    uint32 minor = 2 [(default) = { _uint32: 1 }];
+    uint32 minor = 2 [(default) = { _uint32: 1 }, (consistency) = { type: STRICTLY_POSITIVE }];
   }
   // The table should be a single row.
   uint32 id = 1 [(default) = { _uint32: 1 }];
