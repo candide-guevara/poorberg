@@ -152,8 +152,10 @@ The `DataModel` message proto is a special single row table, the `ModelStorage` 
 generated will be different.
 
 ```
+// ModelStorage
 DataModel ReadMetadata() const;
-DataModel SetUpdateTime(absl::Time) const;
+// WriteModelStorage
+absl::Status SetUpdateTime(absl::Time);
 ```
 
 Since the model data and generated code manipulating such data may not originate from the same git
@@ -357,7 +359,7 @@ message Bar {
 ```
 
 Of course this applies to the transitive closure for foreign key and applies to all fields tagged,
-not only `id` fields.
+not only `id` fields. The only exception is a table referencing itself (ex: `Company.parent_id`).
 
 If the helper binary returns errors, stop and prompt the human.
 
