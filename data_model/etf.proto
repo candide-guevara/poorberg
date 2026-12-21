@@ -9,14 +9,23 @@ enum FundAssetsType {
   UNDEFINED_FUND_ASSETS_TYPE = 0;
   STOCK = 1;
   BOND = 2;
-  SINGLE_STOCK = 3;
-  OPTIONS = 4;
+  MULTI_ASSET = 3;
+  COMMODITY = 4;
+  REAL_ESTATE = 5;
+  MONEY_MARKET = 6;
 }
 
 enum FundStrategyType {
   UNDEFINED_FUND_STRATEGY_TYPE = 0;
+  // Tracks a market cap weighted index.
   INDEX = 1;
+  // Tracks an index built from factors (value, momentum, low volatility...).
   FACTOR = 2;
+  ACTIVE = 3;
+  // Applies a multiplier (ex: 2x, -1x) to daily index returns.
+  LEVERAGED = 4;
+  // Sells options on its holdings to generate income (ex: covered calls).
+  OPTION_INCOME = 5;
 }
 
 enum FundReplicationType {
@@ -34,25 +43,22 @@ message FundFees {
 }
 
 message FundPortfolio {
-  message Breakdown {
-    // Can be a security, classification, country...
-    uint32 id = 1;
-    // Note `weight` values are between [0,1].
-    float weight = 2;
-  }
-  repeated Breakdown components = 1;
-  float total_assets = 2;
+  float total_assets = 1;
   // If this is not provided by the fund company, leave it undefined.
-  Value aggregate_per = 3;
+  Value aggregate_per = 2;
   // Price over sales.
   // If this is not provided by the fund company, leave it undefined.
-  Value aggregate_ps = 4;
+  Value aggregate_ps = 3;
 
+  // Weights are between [0,1], each `*_weights` field has the same length as its ids field.
   // If a sector breakdown is not provided by the fund company, leave it empty.
   // If the breakdown uses another classification, translate it.
-  repeated Breakdown gics_sectors = 5;
+  // Each code must be the `Level.code` of a GICS sector in the GICS `IndustryClassification` row.
+  repeated uint32 gics_codes = 4 [(db_meta) = { type: ADV_FOREIGN_KEY }];
+  repeated float gics_weights = 5;
   // If this is not provided by the fund company, leave it empty.
-  repeated Breakdown countries = 6;
+  repeated uint32 country_ids = 6 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Country" }];
+  repeated float country_weights = 7;
 }
 
 // Performance for total return.
@@ -85,6 +91,24 @@ message FundDistribution {
   repeated float amounts = 3;
 }
 
+// Holdings are stored in their own table: they are large and rarely used.
+// The security can be a fund or an index.
+message FundComponentBreakdown {
+  option (msg_meta) = {
+    type: TABLE
+  };
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+  message Report {
+    // Matches the date of a `FundReport` or `IndexReport`.
+    int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
+    repeated uint32 security_ids = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+    // Between [0,1], same length as `security_ids`.
+    repeated float weights = 3;
+  }
+  // Ordered from most to less recent.
+  repeated Report reports = 2;
+}
+
 message FundReport {
   int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
   uint32 currency_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
@@ -101,6 +125,7 @@ message Fund {
   // The security determines whether this is an ETF or mutual fund.
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
   FundAssetsType asset_type = 2;
+  int32 inception = 3 [(semantics) = { type: EPOCH_DAYS }];
 
   message Header {
     int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
@@ -112,8 +137,8 @@ message Fund {
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.
   // Elements are ordered from most to less recent.
-  repeated Header header = 3 [(consistency) = { type: OVERLAID }];
-  repeated FundReport reports = 4;
+  repeated Header header = 4 [(consistency) = { type: OVERLAID }];
+  repeated FundReport reports = 5;
 }
 
 message IndexReport {
@@ -161,6 +186,11 @@ message Index {
     // In case weights are capped, the max weight any single component can have.
     float max_w_cap = 4;
     string full_name = 5;
+    // The currency the index level is computed in, other currency variants are not stored.
+    // Hedged variants are different indices with their own row.
+    // In most cases we only care about the index growth: the currency is rarely a factor we take
+    // into account.
+    uint32 currency_id = 6 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.

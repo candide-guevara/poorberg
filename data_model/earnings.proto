@@ -119,41 +119,37 @@ message Earnings {
   // to: a company may legitimately fill several blocks (ex: captive finance arms, bancassurance).
   // Fields marked as KPI are not defined by accounting standards: each company has its own
   // definition.
-  message PerSectorMetrics {
-    // Heavy industries and other companies working on long term contracts.
-    message Industrial {
-      // KPI: value of the orders received but not yet fulfilled.
-      Value backlog = 1;
-      // KPI: value of the new orders received during the period.
-      Value order_intake = 2;
-    }
-    message Bank {
-      // Interest earned on loans and securities minus interest paid on deposits and debt.
-      Value net_interest_income = 1;
-      // Fees, commissions, trading and all other revenue that is not interest.
-      Value non_interest_revenue = 2;
-      // Expense booked for expected credit losses (CECL under US GAAP, IFRS 9 under IFRS).
-      Value credit_loss_provisions = 3;
-      Value total_loans = 4;
-      Value total_deposits = 5;
-      // Attributable to the shareholders, excludes minority interests.
-      Value total_equity = 6;
-    }
-    message Insurance {
-      // KPI under IFRS.
-      Value gross_written_premiums = 1;
-      // KPI: (claims + expenses) / earned premiums.
-      Value combined_ratio = 2;
-      // Size of the portfolio where the float is invested.
-      Value total_investments = 3;
-      // Interests, dividends and rents earned on `total_investments`.
-      Value net_investment_income = 4;
-      // Attributable to the shareholders, excludes minority interests.
-      Value total_equity = 5;
-    }
-    Industrial industrial = 1;
-    Bank bank = 2;
-    Insurance insurance = 3;
+
+  // Heavy industries and other companies working on long term contracts.
+  message Industrial {
+    // KPI: value of the orders received but not yet fulfilled.
+    Value backlog = 1;
+    // KPI: value of the new orders received during the period.
+    Value order_intake = 2;
+  }
+  message Bank {
+    // Interest earned on loans and securities minus interest paid on deposits and debt.
+    Value net_interest_income = 1;
+    // Fees, commissions, trading and all other revenue that is not interest.
+    Value non_interest_revenue = 2;
+    // Expense booked for expected credit losses (CECL under US GAAP, IFRS 9 under IFRS).
+    Value credit_loss_provisions = 3;
+    Value total_loans = 4;
+    Value total_deposits = 5;
+    // Attributable to the shareholders, excludes minority interests.
+    Value total_equity = 6;
+  }
+  message Insurance {
+    // KPI under IFRS.
+    Value gross_written_premiums = 1;
+    // KPI: (claims + expenses) / earned premiums.
+    Value combined_ratio = 2;
+    // Size of the portfolio where the float is invested.
+    Value total_investments = 3;
+    // Interests, dividends and rents earned on `total_investments`.
+    Value net_investment_income = 4;
+    // Attributable to the shareholders, excludes minority interests.
+    Value total_equity = 5;
   }
   message Report {
     EarningHeader header = 1;
@@ -161,7 +157,9 @@ message Earnings {
     BalanceSheet balance_sheet = 3;
     CashFlowStatement cash_flow = 4;
     repeated Guidance guidances = 5;
-    PerSectorMetrics sector_metrics = 6;
+    Industrial industrial = 6;
+    Bank bank = 7;
+    Insurance insurance = 8;
   }
   // Ordered by decreasing report end date.
   // Second sorting key is the period type.

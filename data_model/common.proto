@@ -244,7 +244,7 @@ message Company {
     State type = 1;
     string name = 2;
     // https://lei.bloomberg.com/
-    string lei = 3 [(consistency) = { type: STR_ARRAY, len: 20 }];
+    string lei = 3 [(consistency) = { type: STR_ARRAY, len: 20, missing: "00000000000000000000" }];
     // In case this is a subsidiary.
     uint32 parent_id = 4 [(db_meta) = { type: FOREIGN_KEY }];
     // The date at which these details came into force.
@@ -265,7 +265,7 @@ message Security {
   };
   uint32 id = 1;
   // https://www.isin.org/
-  string isin = 2 [(consistency) = { type: STR_ARRAY, len: 12 }];
+  string isin = 2 [(consistency) = { type: STR_ARRAY, len: 12, missing: "000000000000" }];
   enum Type {
     UNDEFINED_TYPE = 0;
     STOCK = 1;

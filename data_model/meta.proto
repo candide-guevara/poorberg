@@ -37,10 +37,13 @@ message Consistency {
     // This integer must always be > 0.
     STRICTLY_POSITIVE = 2;
     // This string field has always a fixed length of `len`.
+    // If the value may not exist, `missing` is the value to use in such case.
     STR_ARRAY = 3;
   }
   Type type = 1;
   uint32 len = 2;
+  // Has the same length as the field values and must be invalid for the field's standard.
+  string missing = 3;
 }
 
 // Added semantics to a field.

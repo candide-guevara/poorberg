@@ -113,10 +113,13 @@ message CorpAction {
   }
   enum AcquisitionSide {
     UNDEFINED_ACQUISITION_SIDE = 0 [(enum_meta) = { type: NO_PERSIST }];
+    // The only side holding the deal details.
     ACQUISITION = 1;
-    // The counter party to the acquirer.
+    // Stored in the acquired company, when its shareholders sell it.
+    // Only `side` is set, details are in the acquirer's event with the same `Event.id`.
     SALE = 2;
-    // The sale concerns only part of the business.
+    // Stored in the parent company selling a division or a subsidiary.
+    // Only `side` is set, details are in the acquirer's event with the same `Event.id`.
     DIVESTITURE = 3;
   }
   enum CompensationType {
@@ -140,17 +143,14 @@ message CorpAction {
     // "Regular" may vary by deal: 90 days VWAP (preferred) or something else...
     SHARE = 5;
   }
-  enum AcquisitionType {
-    UNDEFINED_ACQUISITION_TYPE = 0;
-    // Only a percentage of the company's shares were bought.
-    PARTIAL = 1;
-    TOTAL = 2;
-  }
   // In order NOT to duplicate information, only the acquirer company will contain
   // the full details for the M&A.
+  // The counterparty must always be in the `Company` table: add an entry for private companies.
   message Acquisition {
     AcquisitionSide side = 1;
-    AcquisitionType type = 2;
+    // Fraction of the target's shares bought in this transaction, between [0,1].
+    // 0 if not disclosed (ex: private targets announced as "a majority stake").
+    float stake = 2;
     // The cost for the acquirer.
     // This is a notional amount: some deals involve share exchanges, or shares are private and
     // have opaque valuations, or have esoteric shareholder compensation clauses.

@@ -12,29 +12,32 @@ message PriceSeries {
   uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
   enum Type {
     UNDEFINED_TYPE = 0 [(enum_meta) = { type: NO_PERSIST }];
-    STOCK = 1;
+    // Exchange prices, `ticker_id` must be set.
+    MARKET = 1;
+    // Fund net asset value, `ticker_id` must be unset.
     NAV = 2;
     INDEX = 3;
   }
   message S {
+    Type type = 1;
     // The timestamp at which the history starts.
     // For tickers this is the closing time of the exchange.
     // For funds and indices this is the cut-off time defined in their latest methodology.
-    sfixed64 init_ts = 1 [(semantics) = { type: EPOCH_TS }];
-    // Only for stocks.
-    optional uint32 ticker_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Ticker" }];
-    // For compact storage we use Structure of Arrays instead of `Daily`.
-    // Add `day_offsets` to `init_ts` to get the date at the i-th element of the array.
-    repeated uint32 day_offsets = 3;
-    repeated float closes = 4;
+    sfixed64 init_ts = 2 [(semantics) = { type: EPOCH_TS }];
+    optional uint32 ticker_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Ticker" }];
+    // For compact storage we use Structure of Arrays.
+    // Days elapsed since the previous element, the first element is 0 since it falls on `init_ts`.
+    // The date of the i-th element is `init_ts` plus the sum of the first i+1 deltas.
+    repeated uint32 day_deltas = 4;
+    repeated float closes = 5;
     // Stored as deltas from the closing price following this formula:
     // real_open = close * (1 + open / 1024)
     // We may lose precision but we can store -/+5% amplitudes in 1 byte.
-    repeated sint32 opens = 5;
+    repeated sint32 opens = 6;
     // Stored in thousands, rounded-up.
-    repeated uint32 volumes = 6;
+    repeated uint32 volumes = 7;
   }
-  // For stocks this array will contain more than 1 element if the stock trades under several tickers.
+  // Contains one element per ticker the security trades under, plus one for the NAV of funds.
   repeated S s = 2;
 }
 
