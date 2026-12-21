@@ -13,7 +13,7 @@ import "data_model/meta.proto";
 message FieldNote {
   option (msg_meta) = {
     type: PER_TABLE,
-    location: NOTES
+    location: NOTES,
   };
   // The id of the noted row in the main DB table this notes table is named after.
   uint32 id = 1 [(db_meta) = { type: ADV_FOREIGN_KEY }];
@@ -36,14 +36,20 @@ message FieldNote {
     // Leave empty if this is a comment for the whole row.
     repeated uint32 path = 2;
     // ONLY if the note is linked to a field in an array: one index per repeated field in `path`.
-    // Simple example : for linking to `MarketClassification.buckets[1]`, path = [4] and indexes = [1]
-    // Complex example: for linking to `IndustryClassification.children[0].children[2]`, path = [5,3] and indexes = [0,2]
+    // Simple example: for linking to `MarketClassification.buckets[1]`, path = [4] and
+    // indexes = [1].
+    // Complex example: for linking to `IndustryClassification.children[0].children[2]`,
+    // path = [5,3] and indexes = [0,2].
     //
-    // WARNING: indexes are not stable, in many places we sort by recency so new additions will shift existing
-    //          elements to the right. This means that this must be updated when the row it refers to changes.
+    // WARNING: indexes are not stable, in many places we sort by recency so new additions will
+    //          shift existing elements to the right. This means that this must be updated when the
+    //          row it refers to changes.
     repeated uint32 indexes = 3;
     // A *few* short sentences.
-    uint32 string_id = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Strings" }];
+    uint32 string_id = 4 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Strings",
+    }];
   }
   repeated Note notes = 2;
 }
@@ -51,7 +57,7 @@ message FieldNote {
 message Strings {
   option (msg_meta) = {
     type: TABLE,
-    location: NOTES
+    location: NOTES,
   };
   uint32 id = 1;
   string msg = 2;

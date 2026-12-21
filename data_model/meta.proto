@@ -119,7 +119,7 @@ extend google.protobuf.EnumValueOptions {
 message DataModel {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   message SchemaVersion {
     // Bump for NON backward compatible schema changes.

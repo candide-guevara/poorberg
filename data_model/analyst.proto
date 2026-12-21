@@ -7,10 +7,19 @@ import "data_model/meta.proto";
 
 message AnalystForecastHeader {
   // The ticker used for price estimates.
-  uint32 ticker_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Ticker" }];
+  uint32 ticker_id = 1 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Ticker",
+  }];
   // The company which is performing the analysis (ex Morningstar).
-  uint32 analyst_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
-  uint32 currency_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+  uint32 analyst_id = 2 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Company",
+  }];
+  uint32 currency_id = 3 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Currency",
+  }];
   int32 forecasted_at = 4 [(semantics) = { type: EPOCH_DAYS }];
 }
 
@@ -20,7 +29,10 @@ message AnalystEstimate {
   // See `CashFlowStatement.fcf`.
   Value fcf = 3;
   // Other companies that the analyst considers as competitors or comparable.
-  repeated uint32 peer_ids = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  repeated uint32 peer_ids = 4 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Company",
+  }];
   SubjectiveMeasures subjective = 5;
 
   // Sector metrics, see `Earnings.Financials_Banks` and `Earnings.Financials_Insurance`.
@@ -65,10 +77,13 @@ message SubjectiveMeasures {
 message AnalystForecast {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   // The company that is being analyzed.
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  uint32 id = 1 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Company",
+  }];
   message PerYear {
     uint32 fiscal_year = 1;
     // Structure of arrays.
@@ -78,5 +93,8 @@ message AnalystForecast {
   }
   // From most to least recent year.
   repeated PerYear years = 2;
-  uint32 target_price_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "TargetPrice" }];
+  uint32 target_price_id = 3 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "TargetPrice",
+  }];
 }

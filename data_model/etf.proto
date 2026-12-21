@@ -57,7 +57,10 @@ message FundPortfolio {
   repeated uint32 gics_codes = 4 [(db_meta) = { type: ADV_FOREIGN_KEY }];
   repeated float gics_weights = 5;
   // If this is not provided by the fund company, leave it empty.
-  repeated uint32 country_ids = 6 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Country" }];
+  repeated uint32 country_ids = 6 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Country",
+  }];
   repeated float country_weights = 7;
 }
 
@@ -96,13 +99,19 @@ message FundDistribution {
 message FundComponentBreakdown {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+  uint32 id = 1 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Security",
+  }];
   message Report {
     // Matches the date of a `FundReport` or `IndexReport`.
     int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
-    repeated uint32 security_ids = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+    repeated uint32 security_ids = 2 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
     // Between [0,1], same length as `security_ids`.
     repeated float weights = 3;
   }
@@ -112,7 +121,10 @@ message FundComponentBreakdown {
 
 message FundReport {
   int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
-  uint32 currency_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+  uint32 currency_id = 2 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Currency",
+  }];
   FundPortfolio portfolio = 3;
   FundPerformance performance = 4;
   FundFees fees = 5;
@@ -122,16 +134,22 @@ message FundReport {
 message Fund {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   // The security determines whether this is an ETF or mutual fund.
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+  uint32 id = 1 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Security",
+  }];
   FundAssetsType asset_type = 2;
   int32 inception = 3 [(semantics) = { type: EPOCH_DAYS }];
 
   message Header {
     int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
-    uint32 bench_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Index" }];
+    uint32 bench_id = 2 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Index",
+    }];
     FundStrategyType strategy = 3;
     FundReplicationType replication = 4;
     string full_name = 5;
@@ -151,9 +169,12 @@ message IndexReport {
 message Index {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+  uint32 id = 1 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Security",
+  }];
   FundAssetsType asset_type = 2;
 
   enum DistributionMethodology {
@@ -164,7 +185,8 @@ message Index {
     TR_GROSS = 2;
     // Total return: includes distributions net of foreign withholding taxes.
     TR_WHT = 3;
-    // Total return: includes distributions net of all taxes (in the context of a particular country).
+    // Total return: includes distributions net of all taxes (in the context of a particular
+    // country).
     TR_NET = 4;
   }
   enum WeightMethodology {
@@ -193,7 +215,10 @@ message Index {
     // Hedged variants are different indices with their own row.
     // In most cases we only care about the index growth: the currency is rarely a factor we take
     // into account.
-    uint32 currency_id = 6 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+    uint32 currency_id = 6 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Currency",
+    }];
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.

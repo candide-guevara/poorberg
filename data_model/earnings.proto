@@ -9,9 +9,14 @@ message EarningHeader {
   Period period = 1;
   int32 period_start = 2 [(semantics) = { type: EPOCH_DAYS }];
   int32 period_end = 3 [(semantics) = { type: EPOCH_DAYS }];
-  uint32 accounting_std_id = 4
-      [(db_meta) = { type: FOREIGN_KEY, foreign_table: "AccountingStandard" }];
-  uint32 currency_id = 5 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+  uint32 accounting_std_id = 4 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "AccountingStandard",
+  }];
+  uint32 currency_id = 5 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Currency",
+  }];
   // The date when the report was made public.
   // Point-in-time queries (ex: backtests) must only use reports published before their date.
   int32 published_at = 6 [(semantics) = { type: EPOCH_DAYS }];
@@ -46,7 +51,10 @@ message BalanceSheet {
   // Shares of another company that is not a subsidiary.
   // Limited only to public companies.
   message StockHolding {
-    uint32 security_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+    uint32 security_id = 1 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
     Value share_count = 2;
   }
   repeated StockHolding stock_holdings = 9;
@@ -58,10 +66,11 @@ message BalanceSheet {
 }
 
 message CashFlowStatement {
-  // Operating cash flow (OCF): the cash a company brings in from its day-to-day business operations.
-  // Definitions vary by accounting standard but are roughly similar to:
+  // Operating cash flow (OCF): the cash a company brings in from its day-to-day business
+  // operations. Definitions vary by accounting standard but are roughly similar to:
   // ocf = Net income + non-cash expenses - delta non-cash assets + delta non-cash working capital
-  // Note: under GAAP since we use net income, some financing cash flows (like interest) ARE in the OCF.
+  // Note: under GAAP since we use net income, some financing cash flows (like interest) ARE in the
+  // OCF.
   // Where:
   // * non-cash expenses: depreciation, amortization...
   // * non-cash working capital: accounts receivable, inventory, -accounts payable...
@@ -72,18 +81,20 @@ message CashFlowStatement {
   // paying dividends, buying back shares, paying down debt...
   // fcf = operating cash flow - capital expenditures
   Value fcf = 3;
-  // Cash flow from investing details the cash transactions from investment activities, not included in the OCF.
-  // This includes CapEx, buy/selling marketable securities, acquiring/divesting M&A...
+  // Cash flow from investing details the cash transactions from investment activities, not included
+  // in the OCF. This includes CapEx, buy/selling marketable securities, acquiring/divesting M&A...
   Value cf_investing = 4;
-  // Cash flow from financing activities details the cash transactions a company engages in to fund its operations
-  // by acquiring financial resources or modifying capital structure, excluding operating and investment cash flows.
-  // This includes cash flows from long term debt, dividend distributions, stock offerings...
+  // Cash flow from financing activities details the cash transactions a company engages in to fund
+  // its operations by acquiring financial resources or modifying capital structure, excluding
+  // operating and investment cash flows. This includes cash flows from long term debt, dividend
+  // distributions, stock offerings...
   Value cf_financing = 5;
 }
 
 // We are only interested in guidance with a fiscal year granularity: quarterly guidance is
 // deliberately not captured since it is irrelevant for multi-year holding periods.
-// Fields are the metrics commonly guided by large companies, higher layers pick the meaningful ones.
+// Fields are the metrics commonly guided by large companies, higher layers pick the meaningful
+// ones.
 message Guidance {
   // 0 means guidance for this current fiscal year.
   // 1 means guidance for the next fiscal year.
@@ -123,9 +134,12 @@ message Guidance {
 message Earnings {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  uint32 id = 1 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Company",
+  }];
   // Metrics fundamental to some sectors only.
   // Every field reported by the company must be stored, whatever the sector the company belongs
   // to: a company may legitimately fill several blocks (ex: captive finance arms, bancassurance).

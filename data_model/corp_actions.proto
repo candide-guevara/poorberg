@@ -8,9 +8,12 @@ import "data_model/meta.proto";
 message CorpAction {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  uint32 id = 1 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Company",
+  }];
   enum DividendType {
     UNDEFINED_DIVIDEND_TYPE = 0;
     CASH = 1;
@@ -35,7 +38,10 @@ message CorpAction {
     DistributionType distr_type = 1;
     DividendType div_type = 2;
     float amount = 3;
-    uint32 security_id = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+    uint32 security_id = 4 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
   }
   // If a stock split triggers a split in an associated ADR/GDR,
   // that split is keyed on the depositary company.
@@ -44,7 +50,10 @@ message CorpAction {
     // For example for a 3-for-2 split (2 shares become 3) we have { from: 2.0, into: 3.0 }.
     float from = 1;
     float into = 2;
-    uint32 security_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+    uint32 security_id = 3 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
   }
   enum CallableType {
     UNDEFINED_CALLABLE_TYPE = 0;
@@ -110,7 +119,10 @@ message CorpAction {
     // For stock offerings there may be lock-up periods after an offering
     // during which selling, transferring, or hedging shares is prohibited.
     optional uint32 lock_up_days = 11;
-    uint32 security_id = 12 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+    uint32 security_id = 12 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
   }
   enum AcquisitionSide {
     UNDEFINED_ACQUISITION_SIDE = 0 [(enum_meta) = { type: NO_PERSIST }];
@@ -169,7 +181,10 @@ message CorpAction {
   // Aka "merger of equals" or consolidation.
   message Merger {
     // The resulting entity from the merger.
-    uint32 resulting_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+    uint32 resulting_id = 1 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Company",
+    }];
     float share_exch_ratio = 2;
   }
   enum SpinOffType {
@@ -211,8 +226,14 @@ message CorpAction {
   // `counterparty_id` is the company issuing `from_security_id` (both are the same company for a
   // share class reclassification).
   message SecurityExchange {
-    uint32 from_security_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
-    uint32 to_security_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
+    uint32 from_security_id = 1 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
+    uint32 to_security_id = 2 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
     float ratio = 3;
   }
   // Too esoteric to be standardized.
@@ -224,13 +245,19 @@ message CorpAction {
     fixed32 id = 1;
     // The company id for the other side of the deal in case of acquisitions, spin-offs,
     // mergers...
-    uint32 counterparty_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+    uint32 counterparty_id = 2 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Company",
+    }];
     // The date when this was officially communicated.
     int32 date = 3 [(semantics) = { type: EPOCH_DAYS }];
     // For dividends: the ex-date
     // For splits: the open time of the exchange for the primary listing.
     sfixed64 inforce_ts = 4 [(semantics) = { type: EPOCH_TS }];
-    uint32 currency_id = 5 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+    uint32 currency_id = 5 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Currency",
+    }];
 
     // Note that complex real life corporate actions may be modelled by several `Event`s.
     // For example a Reverse Morris Trust will involve a pure spin-off and acquisition events.

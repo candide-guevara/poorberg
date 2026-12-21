@@ -108,11 +108,14 @@ message GuidedValue {
 message Currency {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   uint32 id = 1;
   // ISO 4217 code, see https://www.iban.com/currency-codes
-  string iso_id = 2 [(consistency) = { type: STR_ARRAY, len: 3 }];
+  string iso_id = 2 [(consistency) = {
+    type: STR_ARRAY,
+    len: 3,
+  }];
   string full_name = 3;
 }
 
@@ -122,12 +125,18 @@ message Currency {
 message Country {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   uint32 id = 1;
   // https://en.wikipedia.org/wiki/ISO_3166-1
-  string iso_2 = 2 [(consistency) = { type: STR_ARRAY, len: 2 }];
-  string iso_3 = 3 [(consistency) = { type: STR_ARRAY, len: 3 }];
+  string iso_2 = 2 [(consistency) = {
+    type: STR_ARRAY,
+    len: 2,
+  }];
+  string iso_3 = 3 [(consistency) = {
+    type: STR_ARRAY,
+    len: 3,
+  }];
   string full_name = 4;
   Region region = 5;
   Continent continent = 6;
@@ -136,7 +145,7 @@ message Country {
 message AccountingStandard {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   enum Family {
     UNDEFINED_FAMILY = 0;
@@ -151,7 +160,7 @@ message AccountingStandard {
 message MarketClassification {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   uint32 id = 1;
   enum Type {
@@ -175,7 +184,10 @@ message MarketClassification {
   message Buckets {
     MarketType mtype = 1;
     string full_name = 2;
-    repeated uint32 country_ids = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Country" }];
+    repeated uint32 country_ids = 3 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Country",
+    }];
   }
   repeated Buckets buckets = 4;
 }
@@ -186,7 +198,7 @@ message MarketClassification {
 message IndustryClassification {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   uint32 id = 1;
   enum Type {
@@ -221,22 +233,28 @@ message IndustryClassification {
 message Exchange {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   uint32 id = 1;
   // https://en.wikipedia.org/wiki/Market_Identifier_Code
-  string mic = 2 [(consistency) = { type: STR_ARRAY, len: 4 }];
+  string mic = 2 [(consistency) = {
+    type: STR_ARRAY,
+    len: 4,
+  }];
   string common_name = 3;
   // https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
   // Example: Europe/Zurich
   string timezone = 4;
-  uint32 country_id = 5 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Country" }];
+  uint32 country_id = 5 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Country",
+  }];
 }
 
 message Company {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   uint32 id = 1;
 
@@ -252,7 +270,10 @@ message Company {
     string name = 2;
     // https://lei.bloomberg.com/
     string lei = 3 [
-      (consistency) = { type: STR_ARRAY, len: 20 },
+      (consistency) = {
+        type: STR_ARRAY,
+        len: 20,
+      },
       (default) = { _string: "00000000000000000000" }
     ];
     // In case this is a subsidiary.
@@ -272,12 +293,17 @@ message Company {
 message Security {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   uint32 id = 1;
   // https://www.isin.org/
-  string isin = 2
-      [(consistency) = { type: STR_ARRAY, len: 12 }, (default) = { _string: "000000000000" }];
+  string isin = 2 [
+    (consistency) = {
+      type: STR_ARRAY,
+      len: 12,
+    },
+    (default) = { _string: "000000000000" }
+  ];
   enum Type {
     UNDEFINED_TYPE = 0;
     STOCK = 1;
@@ -293,7 +319,10 @@ message Security {
   // For ADRs this is the depositary company.
   // For ETFs/Mutual Funds this is the fund company (ex: for iShares ETFs it is BlackRock).
   // For indices this is the index provider.
-  uint32 company_id = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  uint32 company_id = 4 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Company",
+  }];
   // ADRs ONLY: this is the foreign security.
   uint32 underlying_id = 5 [(db_meta) = { type: FOREIGN_KEY }];
   enum State {
@@ -308,7 +337,7 @@ message Security {
 message Ticker {
   option (msg_meta) = {
     type: TABLE,
-    location: MAIN
+    location: MAIN,
   };
   // Tickers are not unique across all exchanges.
   // A single security can have multiple tickers.
@@ -316,7 +345,10 @@ message Ticker {
   uint32 id = 1;
   // ex: GOOG, AAPL...
   string ticker = 2;
-  uint32 exchange_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Exchange" }];
+  uint32 exchange_id = 3 [(db_meta) = {
+    type: FOREIGN_KEY,
+    foreign_table: "Exchange",
+  }];
 
   enum Listing {
     UNDEFINED_LISTING = 0 [(enum_meta) = { type: NO_PERSIST }];
@@ -325,8 +357,14 @@ message Ticker {
     DELISTED = 3;
   }
   message Details {
-    uint32 security_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
-    uint32 currency_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+    uint32 security_id = 1 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
+    uint32 currency_id = 2 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Currency",
+    }];
     Listing listing = 3;
     // The date at which these details came into force.
     int32 since = 4 [(semantics) = { type: EPOCH_DAYS }];
