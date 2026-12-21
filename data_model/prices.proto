@@ -6,10 +6,12 @@ import "data_model/common.proto";
 import "data_model/meta.proto";
 
 message PriceSeries {
-  option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
+  option (msg_meta) = {
+    type: TABLE
+  };
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
   enum Type {
-    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    UNDEFINED_TYPE = 0 [(enum_meta) = { type: NO_PERSIST }];
     STOCK = 1;
     NAV = 2;
     INDEX = 3;
@@ -20,62 +22,65 @@ message PriceSeries {
     // For funds and indices this is the cut-off time defined in their latest methodology.
     sfixed64 init_ts = 1 [(semantics) = { type: EPOCH_TS }];
     // Only for stocks.
-    optional uint32 ticker_id [(db_meta) = { type: FOREIGN_KEY, table: "Ticker" }];
+    optional uint32 ticker_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Ticker" }];
     // For compact storage we use Structure of Arrays instead of `Daily`.
-    // Add `day_offsets` to `init_date` to get the date at the i-th element of the array.
-    repeated uint32 day_offsets = 2;
-    repeated float closes = 3;
+    // Add `day_offsets` to `init_ts` to get the date at the i-th element of the array.
+    repeated uint32 day_offsets = 3;
+    repeated float closes = 4;
     // Stored as deltas from the closing price following this formula:
     // real_open = close * (1 + open / 1024)
-    // We may loose precision but we can store -/+5% amplitudes in 1 byte.
-    repeated sint32 opens = 4;
+    // We may lose precision but we can store -/+5% amplitudes in 1 byte.
+    repeated sint32 opens = 5;
     // Stored in thousands, rounded-up.
-    repeated uint32 volumes = 5;
+    repeated uint32 volumes = 6;
   }
   // For stocks this array will contain more than 1 element if the stock trades under several tickers.
   repeated S s = 2;
 }
 
 message TargetPrice {
-  option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
+  option (msg_meta) = {
+    type: TABLE
+  };
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
 
   message Point {
     int32 forecasted_at = 1 [(semantics) = { type: EPOCH_DAYS }];
     float target = 2;
-    // These are specific to morningstar ratings.
+    // These are specific to Morningstar ratings.
     optional float ms_1_star = 3;
     optional float ms_5_star = 4;
   }
   message PerAnalyst {
-    // The company which provided the target price (ex morningstar).
-    uint32 analyst_id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
+    // The company which provided the target price (ex Morningstar).
+    uint32 analyst_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
     // Different analyst may use different tickers for the same security.
-    uint32 ticker_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Ticker" }];
+    uint32 ticker_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Ticker" }];
     repeated Point s = 3;
   }
-  repeated PerAnalyst = 2;
+  repeated PerAnalyst analysts = 2;
 }
 
 // Average exchange rates for a given period.
 message AvgExchangeRate {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   uint32 id = 1;
   Period period = 2;
   message Rate {
     // Start of the window used to average the rate.
     // The end time is the start of the next `Rate` element. Or now for the last element.
     // Always lands on the WMR Closing Spot Rate time.
-    sfixed64 from_ts = 2 [(semantics) = { type: EPOCH_TS }];
+    sfixed64 from_ts = 1 [(semantics) = { type: EPOCH_TS }];
     float r = 2;
     float stddev = 3;
   }
   message Pair {
     // Currency ids.
-    uint32 from_id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
-    uint32 to_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
+    uint32 from_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+    uint32 to_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
     repeated Rate rates = 3;
   }
   repeated Pair pairs = 3;
 }
-

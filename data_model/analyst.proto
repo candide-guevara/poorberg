@@ -7,10 +7,10 @@ import "data_model/meta.proto";
 
 message AnalystForecastHeader {
   // The ticker used for price estimates.
-  uint32 ticker_id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Ticker" }];
-  // The company which is performing the analysis (ex morningstar).
-  uint32 analyst_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
-  uint32 currency_id = 3 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
+  uint32 ticker_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Ticker" }];
+  // The company which is performing the analysis (ex Morningstar).
+  uint32 analyst_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  uint32 currency_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
   int32 forecasted_at = 4 [(semantics) = { type: EPOCH_DAYS }];
 }
 
@@ -21,7 +21,7 @@ message AnalystEstimate {
   Value fcf = 3;
   Value total_liabilities = 4;
   // Other companies that the analyst considers as competitors or comparable.
-  repeated uint32 peer_ids = 5 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
+  repeated uint32 peer_ids = 5 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
   SubjectiveMeasures subjective = 6;
 }
 
@@ -30,15 +30,15 @@ message SubjectiveMeasures {
   // Every analyst has its own scale for subjective measures,
   // here we try to homogenize to a single scale.
   enum Scale {
-    UNDEFINED = 0;
+    UNDEFINED_SCALE = 0;
     NONE = 1;
     LOW = 2;
     MEDIUM = 3;
     HIGH = 4;
     EXTREME = 5;
   }
-  enum Advise {
-    UNDEFINED = 0;
+  enum Advice {
+    UNDEFINED_ADVICE = 0;
     STRONG_SELL = 1;
     SELL = 2;
     HOLD = 3;
@@ -48,14 +48,16 @@ message SubjectiveMeasures {
   Scale moat = 1;
   Scale uncertainty = 2;
   Scale capital_alloc = 3;
-  Advise advise = 4;
+  Advice advice = 4;
 }
 
 // We only care about forecasts for full years.
 message AnalystForecast {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   // The company that is being analyzed.
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
   message PerYear {
     uint32 fiscal_year = 1;
     // Structure of arrays.
@@ -65,6 +67,5 @@ message AnalystForecast {
   }
   // From most to least recent year.
   repeated PerYear years = 2;
-  uint32 target_price_id = 3 [(db_meta) = { type: FOREIGN_KEY, table: "TargetPrice" }];
+  uint32 target_price_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "TargetPrice" }];
 }
-

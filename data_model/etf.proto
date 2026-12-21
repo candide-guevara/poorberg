@@ -6,7 +6,7 @@ import "data_model/common.proto";
 import "data_model/meta.proto";
 
 enum FundAssetsType {
-  UNDEFINED = 0;
+  UNDEFINED_FUND_ASSETS_TYPE = 0;
   STOCK = 1;
   BOND = 2;
   SINGLE_STOCK = 3;
@@ -14,13 +14,13 @@ enum FundAssetsType {
 }
 
 enum FundStrategyType {
-  UNDEFINED = 0;
+  UNDEFINED_FUND_STRATEGY_TYPE = 0;
   INDEX = 1;
   FACTOR = 2;
 }
 
 enum FundReplicationType {
-  UNDEFINED = 0;
+  UNDEFINED_FUND_REPLICATION_TYPE = 0;
   PHYSICAL = 1;
   SAMPLED = 2;
   // Includes both Unfunded/funded Swap Funds.
@@ -49,7 +49,7 @@ message FundPortfolio {
   Value aggregate_ps = 4;
 
   // If a sector breakdown is not provided by the fund company, leave it empty.
-  // If the breakdown uses another classification, translated it.
+  // If the breakdown uses another classification, translate it.
   repeated Breakdown gics_sectors = 5;
   // If this is not provided by the fund company, leave it empty.
   repeated Breakdown countries = 6;
@@ -66,7 +66,7 @@ message FundPerformance {
     repeated float benchs = 4;
   }
   // Example to say the fund has gained 5% in the last 3 years compared to the benchmark's 4%:
-  // { months: 36, nav: [1.05], bench: [1.04] }
+  // { months: [36], navs: [1.05], benchs: [1.04] }
   Cumulative cumulative = 1;
 
   message CalendarYear {
@@ -87,7 +87,7 @@ message FundDistribution {
 
 message FundReport {
   int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
-  uint32 currency_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
+  uint32 currency_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
   FundPortfolio portfolio = 3;
   FundPerformance performance = 4;
   FundFees fees = 5;
@@ -95,14 +95,16 @@ message FundReport {
 }
 
 message Fund {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   // The security determines whether this is an ETF or mutual fund.
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
   FundAssetsType asset_type = 2;
 
   message Header {
     int32 date = 1 [(semantics) = { type: EPOCH_DAYS }];
-    uint32 bench_id = 2 [(db_meta) = { type: FOREIGN_KEY, table: "Index" }];
+    uint32 bench_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Index" }];
     FundStrategyType strategy = 3;
     FundReplicationType replication = 4;
     string full_name = 5;
@@ -120,14 +122,16 @@ message IndexReport {
 }
 
 message Index {
-  option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
+  option (msg_meta) = {
+    type: TABLE
+  };
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
   FundAssetsType asset_type = 2;
 
   enum DistributionMethodology {
-    UNDEFINED = 0;
+    UNDEFINED_DISTRIBUTION_METHODOLOGY = 0;
     // Tracks price changes without incorporating distributions.
-    PRICE = 1;
+    PRICE_RETURN = 1;
     // Total return: includes distributions without any taxes.
     TR_GROSS = 2;
     // Total return: includes distributions net of foreign withholding taxes.
@@ -136,12 +140,12 @@ message Index {
     TR_NET = 4;
   }
   enum WeightMethodology {
-    UNDEFINED = 0;
+    UNDEFINED_WEIGHT_METHODOLOGY = 0;
     // Weights components based on nominal price of a single share.
     PRICE = 1;
     // Weights components based on the market value of the free-float shares of the company.
     FF_MARKET_CAP = 2;
-    // Like `FF_MARKET_CAP` but does not stricly respect free-float for some companies.
+    // Like `FF_MARKET_CAP` but does not strictly respect free-float for some companies.
     DODGY_MARKET_CAP = 3;
     // Weights components based on the market value of all the shares of the company.
     FULL_MARKET_CAP = 4;
@@ -163,7 +167,6 @@ message Index {
   // Elements are ordered from most to less recent.
   repeated Header header = 3 [(consistency) = { type: OVERLAID }];
 
-  // Some data here may be hard to obtain given that index weights can be propietary information.
+  // Some data here may be hard to obtain given that index weights can be proprietary information.
   repeated IndexReport reports = 4;
 }
-

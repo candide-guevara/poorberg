@@ -6,7 +6,7 @@ import "data_model/meta.proto";
 
 enum ValueSource {
   // We could not get this value from sources nor by deriving it.
-  UNDEFINED = 0;
+  UNDEFINED_VALUE_SOURCE = 0;
   // Taken directly from authoritative sources.
   FROM_SOURCE = 1;
   // Calculated from authoritative sources.
@@ -20,7 +20,7 @@ enum ValueSource {
 }
 
 enum Period {
-  UNDEFINED = 0;
+  UNDEFINED_PERIOD = 0;
   MONTH = 1;
   QUARTER = 2;
   SEMESTER = 3;
@@ -29,14 +29,14 @@ enum Period {
 }
 
 enum Region {
-  UNDEFINED = 0;
+  UNDEFINED_REGION = 0;
   AMERICAS = 1;
   EMEA = 2;
   APAC = 3;
 }
 
 enum Continent {
-  UNDEFINED = 0;
+  UNDEFINED_CONTINENT = 0;
   N_AMERICA = 1;
   S_AMERICA = 2;
   W_EUROPE = 3;
@@ -48,12 +48,12 @@ enum Continent {
 }
 
 enum DistributionType {
-  UNDEFINED = 0;
+  UNDEFINED_DISTRIBUTION_TYPE = 0;
   QUALIFIED_DIVIDEND = 1;
   UNQUALIFIED_DIVIDEND = 2;
-  INTERESTS_DISTR = 3;
-  CAPITAL_GAINS_DISTR = 4;
-  RETURN_OF_CAPITAL_DISTR = 5;
+  INTERESTS = 3;
+  CAPITAL_GAINS = 4;
+  RETURN_OF_CAPITAL = 5;
 }
 
 message Value {
@@ -68,11 +68,47 @@ message ValueAndAdj {
   optional float adj_val = 3;
 }
 
+// Both bounds are inclusive, a single figure has `low == high`.
+// Only `low` is set for "at least" figures, only `high` for "at most" figures.
+message ValueRange {
+  // How the figure was published, converting it to a level is up to the reader.
+  enum Form {
+    UNDEFINED_FORM = 0;
+    // An absolute amount (ex: revenue of 21 to 26 billions).
+    LEVEL = 1;
+    // A ratio to the revenue of the same period, between [0,1] (ex: gross margin of 0.75).
+    MARGIN = 2;
+    // Growth compared to the previous fiscal year (ex: 0.05 for +5%).
+    GROWTH = 3;
+    // Change of a margin compared to the previous fiscal year (ex: 0.01 for +100 bps).
+    MARGIN_CHANGE = 4;
+  }
+  optional float low = 1;
+  optional float high = 2;
+  Form form = 3;
+}
+
+// A forecast made by the company itself, companies may forecast both bases for the same metric.
+// Verbal forecasts are converted to ranges with `source` set to `DERIVED`:
+// * Using the company's own definition when it gives one (ex: BMW's "slight" or "solid").
+// * Otherwise "low/mid/high single digit" means 1-3%, 4-6% and 7-9%, "low double digits" means
+//   10-13%.
+// * "on par" means a zero `GROWTH`, "growth" means a `GROWTH` with only `low = 0`.
+message GuidedValue {
+  ValueSource source = 1;
+  // As per the accounting standard. Unset if not guided.
+  ValueRange reported = 2;
+  // The company's own adjusted definition (ex: excluding one-off effects). Unset if not guided.
+  ValueRange adjusted = 3;
+}
+
 // We only care about circulating currencies for the top 100 economies.
 // Order IDs in accordance to the GDP of the country issuing the currency (example: USD goes first).
 // That way MOST foreign keys to this table will need only 1 byte when serialized.
 message Currency {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   uint32 id = 1;
   // ISO 4217 code, see https://www.iban.com/currency-codes
   string iso_id = 2 [(consistency) = { type: STR_ARRAY, len: 3 }];
@@ -83,20 +119,24 @@ message Currency {
 // Except for Taiwan, countries with limited recognition should be ignored.
 // Order IDs in accordance to their GDP (example: US goes first).
 message Country {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   uint32 id = 1;
   // https://en.wikipedia.org/wiki/ISO_3166-1
   string iso_2 = 2 [(consistency) = { type: STR_ARRAY, len: 2 }];
   string iso_3 = 3 [(consistency) = { type: STR_ARRAY, len: 3 }];
   string full_name = 4;
-  Region region = 4;
-  Continent continent = 5;
+  Region region = 5;
+  Continent continent = 6;
 }
 
 message AccountingStandard {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   enum Family {
-    UNDEFINED = 0;
+    UNDEFINED_FAMILY = 0;
     US_GAAP = 1;
     IFRS = 2;
   }
@@ -106,10 +146,12 @@ message AccountingStandard {
 }
 
 message MarketClassification {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   uint32 id = 1;
   enum Type {
-    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    UNDEFINED_TYPE = 0 [(enum_meta) = { type: NO_PERSIST }];
     // https://www.msci.com/indexes/index-resources/market-classification
     MSCI = 1;
     // https://www.lseg.com/en/ftse-russell/equity-country-classification
@@ -120,7 +162,7 @@ message MarketClassification {
 
   // Each classification will have different buckets but we can standardize them like this.
   enum MarketType {
-    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    UNDEFINED_MARKET_TYPE = 0 [(enum_meta) = { type: NO_PERSIST }];
     DEVELOPED = 1;
     EMERGING = 2;
     // If a country is not mentioned in the classification, treat it as trash.
@@ -129,18 +171,21 @@ message MarketClassification {
   message Buckets {
     MarketType mtype = 1;
     string full_name = 2;
-    repeated uint32 country_ids = 3 [(db_meta) = { type: FOREIGN_KEY, table: "Country" }];
+    repeated uint32 country_ids = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Country" }];
   }
   repeated Buckets buckets = 4;
 }
 
-// We only care about the first 3 level of any classification.
-// We only keep one revision per classification: the one which is in-force when the model got generated.
+// We only care about the first 3 levels of any classification.
+// We only keep one revision per classification: the one which is in force when the model got
+// generated.
 message IndustryClassification {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   uint32 id = 1;
   enum Type {
-    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    UNDEFINED_TYPE = 0 [(enum_meta) = { type: NO_PERSIST }];
     // https://www.msci.com/indexes/index-resources/gics
     GICS = 1;
     // https://www.lseg.com/en/ftse-russell/industry-classification-benchmark-icb
@@ -167,9 +212,11 @@ message IndustryClassification {
 }
 
 // Order IDs in accordance to the GDP of the country hosting the exchange
-// (aka NYSE, NASDAQ should be amongs the first ones).
+// (aka NYSE, NASDAQ should be amongst the first ones).
 message Exchange {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   uint32 id = 1;
   // https://en.wikipedia.org/wiki/Market_Identifier_Code
   string mic = 2 [(consistency) = { type: STR_ARRAY, len: 4 }];
@@ -177,15 +224,17 @@ message Exchange {
   // https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
   // Example: Europe/Zurich
   string timezone = 4;
-  uint32 country_id = 5 [(db_meta) = { type: FOREIGN_KEY, table: "Country" }];
+  uint32 country_id = 5 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Country" }];
 }
 
 message Company {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   uint32 id = 1;
 
   enum State {
-    UNDEFINED = 0;
+    UNDEFINED_STATE = 0;
     PUBLIC = 1;
     PRIVATE = 2;
     // The company no longer exists.
@@ -198,22 +247,27 @@ message Company {
     string lei = 3 [(consistency) = { type: STR_ARRAY, len: 20 }];
     // In case this is a subsidiary.
     uint32 parent_id = 4 [(db_meta) = { type: FOREIGN_KEY }];
+    // The date at which these details came into force.
+    int32 since = 5 [(semantics) = { type: EPOCH_DAYS }];
   }
   // Corp actions will change a company details, we store them in an array
   // to keep the history if needed.
   // The more recent details come first.
   repeated Details details = 2 [(consistency) = { type: OVERLAID }];
-  // The first classification should correspond to the main company activity.
-  repeated uint32 gics_ids = 3 [(consistency) = { type: FOREIGN_KEY, foreign_table: "IndustryClassification" }];
+  // The first code should correspond to the main company activity.
+  // Each code must be the `Level.code` of a node in the GICS `IndustryClassification` row.
+  repeated uint32 gics_codes = 3 [(db_meta) = { type: ADV_FOREIGN_KEY }];
 }
 
 message Security {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   uint32 id = 1;
   // https://www.isin.org/
   string isin = 2 [(consistency) = { type: STR_ARRAY, len: 12 }];
   enum Type {
-    UNDEFINED = 0;
+    UNDEFINED_TYPE = 0;
     STOCK = 1;
     // Both ADRs and GDRs.
     ADR = 2;
@@ -222,20 +276,27 @@ message Security {
     // See the fund table to know the subtype.
     MUTUAL_FUND = 4;
     INDEX = 5;
-    // The security is no longer active: it cannot be traded and does not generate any cash flows.
-    NOT_ACTIVE = 6;
   }
   Type type = 3;
   // For ADRs this is the depositary company.
-  // For ETFs/Mutual Funds this is the fund company (ex: for ishares ETFs it is blackrock).
+  // For ETFs/Mutual Funds this is the fund company (ex: for iShares ETFs it is BlackRock).
   // For indices this is the index provider.
   uint32 company_id = 4 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
   // ADRs ONLY: this is the foreign security.
-  uint32 underlying_id = 5;
+  uint32 underlying_id = 5 [(db_meta) = { type: FOREIGN_KEY }];
+  enum State {
+    UNDEFINED_STATE = 0 [(enum_meta) = { type: NO_PERSIST }];
+    ACTIVE = 1;
+    // The security cannot be traded and does not generate any cash flows.
+    NOT_ACTIVE = 2;
+  }
+  State state = 6;
 }
 
 message Ticker {
-  option (db_meta) = { type: TABLE };
+  option (msg_meta) = {
+    type: TABLE
+  };
   // Tickers are not unique across all exchanges.
   // A single security can have multiple tickers.
   // For these reasons we need to introduce our own unique ID.
@@ -245,7 +306,7 @@ message Ticker {
   uint32 exchange_id = 3 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Exchange" }];
 
   enum Listing {
-    UNDEFINED = 0 [(consistency) = { type: NO_PERSIST }];
+    UNDEFINED_LISTING = 0 [(enum_meta) = { type: NO_PERSIST }];
     PRIMARY = 1;
     SECONDARY = 2;
     DELISTED = 3;
@@ -254,9 +315,10 @@ message Ticker {
     uint32 security_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
     uint32 currency_id = 2 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
     Listing listing = 3;
+    // The date at which these details came into force.
+    int32 since = 4 [(semantics) = { type: EPOCH_DAYS }];
   }
   // Tickers can be recycled for a new company.
   // The more recent details come first.
   repeated Details details = 4 [(consistency) = { type: OVERLAID }];
 }
-

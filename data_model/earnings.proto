@@ -9,17 +9,25 @@ message EarningHeader {
   Period period = 1;
   int32 period_start = 2 [(semantics) = { type: EPOCH_DAYS }];
   int32 period_end = 3 [(semantics) = { type: EPOCH_DAYS }];
-  uint32 accounting_std_id = 4 [(db_meta) = { type: FOREIGN_KEY, table: "AccountingStandard" }];
-  uint32 currency_id = 5 [(db_meta) = { type: FOREIGN_KEY, table: "Currency" }];
+  uint32 accounting_std_id = 4
+      [(db_meta) = { type: FOREIGN_KEY, foreign_table: "AccountingStandard" }];
+  uint32 currency_id = 5 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Currency" }];
+  // The date when the report was made public.
+  // Point-in-time queries (ex: backtests) must only use reports published before their date.
+  int32 published_at = 6 [(semantics) = { type: EPOCH_DAYS }];
 }
 
 message IncomeStatement {
   Value revenue = 1;
-  ValueAndAdj ebitda = 2;
-  ValueAndAdj ebit = 3;
-  ValueAndAdj net_profit_before_tax = 4;
-  ValueAndAdj net_profit_after_tax = 5;
-  Value diluted_eps = 6;
+  // Not reported by companies presenting expenses by nature instead of by function.
+  Value gross_profit = 2;
+  // Operating expenses.
+  Value opex = 3;
+  ValueAndAdj ebitda = 4;
+  ValueAndAdj ebit = 5;
+  ValueAndAdj net_profit_before_tax = 6;
+  ValueAndAdj net_profit_after_tax = 7;
+  Value diluted_eps = 8;
 }
 
 message BalanceSheet {
@@ -28,7 +36,7 @@ message BalanceSheet {
   Value total_short_term_debt = 3;
   Value total_long_term_debt = 4;
   // Commitments which are equivalent to debt from an investor point of view.
-  // Examples: uncancellale lease agreements, spending commitments...
+  // Examples: uncancellable lease agreements, spending commitments...
   Value total_long_term_commitments = 5;
   // Must include `total_long_term_commitments`.
   Value total_liabilities = 6;
@@ -38,12 +46,15 @@ message BalanceSheet {
   // Shares of another company that is not a subsidiary.
   // Limited only to public companies.
   message StockHolding {
-    uint32 security_id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Security" }];
+    uint32 security_id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Security" }];
     Value share_count = 2;
   }
   repeated StockHolding stock_holdings = 9;
   Value outstanding_shares = 10;
   Value total_assets = 11;
+  // Remaining Performance Obligations: contracted revenue not yet recognized.
+  // Disclosed in the notes (ASC 606, IFRS 15), it is mostly off balance sheet.
+  Value rpo = 12;
 }
 
 message CashFlowStatement {
@@ -55,57 +66,104 @@ message CashFlowStatement {
   // * non-cash expenses: depreciation, amortization...
   // * non-cash working capital: accounts receivable, inventory, -accounts payable...
   Value ocf = 1;
+  // Capital expenditures.
+  Value capex = 2;
   // Free Cash Flow (FCF): the cash cushion available for discretionary moves like
   // paying dividends, buying back shares, paying down debt...
   // fcf = operating cash flow - capital expenditures
-  Value fcf = 2;
+  Value fcf = 3;
   // Cash flow from investing details the cash transactions from investment activities, not included in the OCF.
   // This includes CapEx, buy/selling marketable securities, acquiring/divesting M&A...
-  Value cf_investing = 3;
+  Value cf_investing = 4;
   // Cash flow from financing activities details the cash transactions a company engages in to fund its operations
   // by acquiring financial resources or modifying capital structure, excluding operating and investment cash flows.
   // This includes cash flows from long term debt, dividend distributions, stock offerings...
-  Value cf_financing = 4;
+  Value cf_financing = 5;
 }
 
-// We are only interest in guidance and the fiscal year granularity.
+// We are only interested in guidance with a fiscal year granularity: quarterly guidance is
+// deliberately not captured since it is irrelevant for multi-year holding periods.
+// Fields are the metrics commonly guided by large companies, higher layers pick the meaningful ones.
 message Guidance {
-  Value revenue = 1;
-  ValueAndAdj ebitda = 2;
-  ValueAndAdj net_profit_after_tax = 3;
-  Value diluted_eps = 4;
-  // See `CashFlowStatement.ocf`
-  Value ocf = 5;
-  // See `CashFlowStatement.fcf`
-  Value fcf = 6;
-  Value total_liabilities = 7;
   // 0 means guidance for this current fiscal year.
   // 1 means guidance for the next fiscal year.
   // 2 means guidance for the fiscal year in 2 years.
   // and so forth...
-  uint32 horizon = 8;
-}
+  uint32 horizon = 1;
 
-message OrderBook {
-  // Remaining Performance Obligations.
-  Value rpo = 1;
-  Value total_orders = 2;
-  Value added_orders = 3;
+  GuidedValue revenue = 2;
+  GuidedValue gross_profit = 3;
+  // Operating expenses.
+  GuidedValue opex = 4;
+  GuidedValue ebit = 5;
+  GuidedValue ebitda = 6;
+  GuidedValue net_profit_after_tax = 7;
+  GuidedValue diluted_eps = 8;
+  // See `CashFlowStatement.ocf`
+  GuidedValue ocf = 9;
+  // See `CashFlowStatement.fcf`
+  GuidedValue fcf = 10;
+  // Capital expenditures.
+  GuidedValue capex = 11;
+  // Effective tax rate, between [0,1].
+  GuidedValue tax_rate = 12;
 }
 
 message Earnings {
-  option (db_meta) = { type: TABLE };
-  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, table: "Company" }];
+  option (msg_meta) = {
+    type: TABLE
+  };
+  uint32 id = 1 [(db_meta) = { type: FOREIGN_KEY, foreign_table: "Company" }];
+  // Metrics fundamental to some sectors only.
+  // Every field reported by the company must be stored, whatever the sector the company belongs
+  // to: a company may legitimately fill several blocks (ex: captive finance arms, bancassurance).
+  // Fields marked as KPI are not defined by accounting standards: each company has its own
+  // definition.
+  message PerSectorMetrics {
+    // Heavy industries and other companies working on long term contracts.
+    message Industrial {
+      // KPI: value of the orders received but not yet fulfilled.
+      Value backlog = 1;
+      // KPI: value of the new orders received during the period.
+      Value order_intake = 2;
+    }
+    message Bank {
+      // Interest earned on loans and securities minus interest paid on deposits and debt.
+      Value net_interest_income = 1;
+      // Fees, commissions, trading and all other revenue that is not interest.
+      Value non_interest_revenue = 2;
+      // Expense booked for expected credit losses (CECL under US GAAP, IFRS 9 under IFRS).
+      Value credit_loss_provisions = 3;
+      Value total_loans = 4;
+      Value total_deposits = 5;
+      // Attributable to the shareholders, excludes minority interests.
+      Value total_equity = 6;
+    }
+    message Insurance {
+      // KPI under IFRS.
+      Value gross_written_premiums = 1;
+      // KPI: (claims + expenses) / earned premiums.
+      Value combined_ratio = 2;
+      // Size of the portfolio where the float is invested.
+      Value total_investments = 3;
+      // Interests, dividends and rents earned on `total_investments`.
+      Value net_investment_income = 4;
+      // Attributable to the shareholders, excludes minority interests.
+      Value total_equity = 5;
+    }
+    Industrial industrial = 1;
+    Bank bank = 2;
+    Insurance insurance = 3;
+  }
   message Report {
     EarningHeader header = 1;
     IncomeStatement income = 2;
     BalanceSheet balance_sheet = 3;
     CashFlowStatement cash_flow = 4;
     repeated Guidance guidances = 5;
-    OrderBook order_book = 6;
+    PerSectorMetrics sector_metrics = 6;
   }
   // Ordered by decreasing report end date.
   // Second sorting key is the period type.
   repeated Report reports = 2;
 }
-
