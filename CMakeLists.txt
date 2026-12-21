@@ -64,9 +64,10 @@ add_subdirectory(storage)
 find_program(CLANG_FORMAT clang-format REQUIRED)
 file(GLOB_RECURSE FORMAT_SOURCES CONFIGURE_DEPENDS
   ${PROJECT_SOURCE_DIR}/*.cc ${PROJECT_SOURCE_DIR}/*.h ${PROJECT_SOURCE_DIR}/*.proto)
-# Markdown files are only rewrapped, see `etc/markdown_formatter`.
+# Markdown files are only rewrapped, see `etc/formatter/markdown_formatter.py`.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-set(MARKDOWN_FORMATTER ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/etc/markdown_formatter)
+set(FORMATTER_DIR ${PROJECT_SOURCE_DIR}/etc/formatter)
+set(MARKDOWN_FORMATTER ${Python3_EXECUTABLE} ${FORMATTER_DIR}/markdown_formatter.py)
 add_custom_target(format
   COMMAND ${CLANG_FORMAT} -i ${FORMAT_SOURCES}
   COMMAND ${MARKDOWN_FORMATTER}
@@ -74,7 +75,7 @@ add_custom_target(format
 add_custom_target(check-format
   COMMAND ${CLANG_FORMAT} --dry-run -Werror ${FORMAT_SOURCES}
   # clang-format only reindents comments, see `ReflowComments` in `.clang-format`.
-  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/etc/line_length_checker ${FORMAT_SOURCES}
+  COMMAND ${Python3_EXECUTABLE} ${FORMATTER_DIR}/line_length_checker.py ${FORMAT_SOURCES}
   COMMAND ${MARKDOWN_FORMATTER} --check
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 

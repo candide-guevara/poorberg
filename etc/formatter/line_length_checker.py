@@ -1,7 +1,6 @@
-#!/usr/bin/env python3
 """Fails if a line is longer than the column limit, clang-format does not rewrap our comments.
 
-Usage: line_length_checker FILE...
+Usage: python3 line_length_checker.py FILE...
 Prints every offending line as `path:line`, then exits with 1.
 """
 

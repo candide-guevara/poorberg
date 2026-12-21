@@ -1,7 +1,6 @@
-#!/usr/bin/env python3
 """Rewraps the paragraphs and list items of markdown files, everything else is left untouched.
 
-Usage: markdown_formatter [--check] [FILE...]
+Usage: python3 markdown_formatter.py [--check] [FILE...]
 Hard line breaks are not supported.
 Without files, formats the markdown files of the git repository (ignored files excluded).
 With --check, nothing is written: exits with 1 if a file is not formatted.
