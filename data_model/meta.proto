@@ -36,7 +36,7 @@ message Consistency {
     OVERLAID = 1;
     // This integer must always be > 0.
     STRICTLY_POSITIVE = 2;
-    // This string field has always a fixed length of `len`.
+    // This string field always has a fixed length of `len`.
     // If the value may not exist, the field has a `(default)` used in such case.
     STR_ARRAY = 3;
     // A constraint too advanced to be expressed by the other types (ex: it depends on other

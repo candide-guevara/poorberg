@@ -66,7 +66,7 @@ message FundPortfolio {
 }
 
 // Performance for total return.
-// Performance are stored as growth ratios. Example: a 10% increase is encoded as 1.10.
+// Performance is stored as growth ratios. Example: a 10% increase is encoded as 1.10.
 message FundPerformance {
   message Cumulative {
     int32 as_of = 1 [(semantics) = { type: EPOCH_DAYS }];
@@ -117,7 +117,7 @@ message FundComponentBreakdown {
     // Between [0,1], same length as `security_ids`.
     repeated float weights = 3;
   }
-  // Ordered from most to less recent.
+  // Ordered from most to least recent.
   repeated Report reports = 2;
 }
 
@@ -140,7 +140,7 @@ message Fund {
   };
   // The security determines whether this is an ETF or mutual fund.
   // The fund domicile is the country prefix of the security ISIN.
-  // Accumulating funds have no distributions in their reports.
+  // The distribution policy is inferred from the actual distributions in the reports.
   uint32 id = 1 [(db_meta) = {
     type: FOREIGN_KEY,
     foreign_table: "Security",
@@ -160,7 +160,7 @@ message Fund {
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.
-  // Elements are ordered from most to less recent.
+  // Elements are ordered from most to least recent.
   repeated Header header = 4 [(consistency) = { type: OVERLAID }];
   repeated FundReport reports = 5;
 }
@@ -226,7 +226,7 @@ message Index {
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.
-  // Elements are ordered from most to less recent.
+  // Elements are ordered from most to least recent.
   repeated Header header = 3 [(consistency) = { type: OVERLAID }];
 
   // Some data here may be hard to obtain given that index weights can be proprietary information.

@@ -289,7 +289,7 @@ It will build the following indexes:
   * This is a list so prefix searches can use binary search and regex searches are just a brute
     force linear scans.
 
-#### Fast indexing building
+#### Fast index building
 
 Most of the time fields to be indexed are among the first fields in a proto message. Where it makes
 sense, generate special proto wire format deserializers that will just yield what is needed for
@@ -344,7 +344,7 @@ Of course, when serializing to wire format, we will copy the strings to the buff
 
 #### Validating no circular dependencies
 
-Once `proto` has generated code we can use it to get access to the constraints defined in custom
+Once `protoc` has generated code we can use it to get access to the constraints defined in custom
 options. Write a simple helper binary to check there are no circular dependencies like:
 
 ```
@@ -359,7 +359,8 @@ message Bar {
 ```
 
 Of course this applies to the transitive closure for foreign key and applies to all fields tagged,
-not only `id` fields. The only exception is a table referencing itself (ex: `Company.parent_id`).
+not only `id` fields. The only exception is a table referencing itself (ex:
+`Company.Details.parent_id`).
 
 If the helper binary returns errors, stop and prompt the human.
 
@@ -475,7 +476,7 @@ We need to make it as easy as possible for cheap models to generate python scrip
 complex queries to the model. Write `AGENTS_README.md` describing all details needed to use the
 scripting facility. This includes the API for the model storage API and proto message API.
 
-To verify `AGENTS_README.md` is actionable. Spawn a sonnet model and ask it to generate scripts to
+To verify `AGENTS_README.md` is actionable, spawn a sonnet model and ask it to generate scripts to
 fulfill the following queries:
 
 * What was the revenue of alphabet in Q32025?

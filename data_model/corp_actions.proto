@@ -61,22 +61,20 @@ message CorpAction {
   }
   enum CallableType {
     UNDEFINED_CALLABLE_TYPE = 0;
-    // The company can choose to convert before the agreed date.
+    // The issuer can redeem (or force the conversion of) the security before the agreed date.
     EARLY_CALL = 1;
     NON_CALLABLE = 2;
   }
   enum ConversionRateType {
     UNDEFINED_CONVERSION_RATE_TYPE = 0;
-    // Conversion rate depends on par value and stock price at the conversion date.
+    // Converts into a number of shares fixed at issuance.
     FIXED = 1;
-    // Converts at a fixed premium/discount from market price at conversion date.
-    PREMIUM = 2;
-    // Convert ratio depends on market price at conversion date.
-    // Includes reverse convertibles and CoCos.
-    SLIDING_SCALE = 3;
+    // Share count depends on the market price at conversion (ex: mandatory convertibles, CoCos,
+    // conversion at a fixed percentage of the VWAP).
+    SLIDING_SCALE = 2;
     // Includes both full ratchet and weighted average where the conversion rate
     // is contingent on future offerings.
-    ANTI_DILUTION = 4;
+    ANTI_DILUTION = 3;
   }
   enum UnpaidDividends {
     UNDEFINED_UNPAID_DIVIDENDS = 0;
@@ -137,8 +135,6 @@ message CorpAction {
     SALE = 2;
     // Stored in the parent company selling a division or a subsidiary.
     // Only `side` is set, details are in the acquirer's event with the same `Event.id`.
-    // There are only 2 parties: the acquirer's `counterparty_id` is the parent, the sold business
-    // needs no `Company` row of its own.
     DIVESTITURE = 3;
   }
   enum CompensationType {
@@ -168,7 +164,6 @@ message CorpAction {
   message Acquisition {
     AcquisitionSide side = 1;
     // Fraction of the target's shares bought in this transaction, between [0,1].
-    // For divestitures, the fraction of the sold business.
     // 0 if not disclosed (ex: private targets announced as "a majority stake").
     float stake = 2;
     // The cost for the acquirer.
@@ -179,6 +174,7 @@ message CorpAction {
     float transaction_cost = 3;
 
     CompensationType compensation = 4;
+    // Shares in the acquirer company received for each share held in the sold entity.
     float share_exch_ratio = 5;
 
     // Structure of arrays.
@@ -186,12 +182,14 @@ message CorpAction {
     repeated float premium_ratio = 7;
   }
   // Aka "merger of equals" or consolidation.
+  // Stored in each merging company, each with its own `share_exch_ratio`.
   message Merger {
     // The resulting entity from the merger.
     uint32 resulting_id = 1 [(db_meta) = {
       type: FOREIGN_KEY,
       foreign_table: "Company",
     }];
+    // Resulting company shares received per share held of the company storing the event.
     float share_exch_ratio = 2;
   }
   enum SpinOffType {
@@ -212,19 +210,21 @@ message CorpAction {
   }
   enum SpinOffSide {
     UNDEFINED_SPIN_OFF_SIDE = 0 [(enum_meta) = { type: NO_PERSIST }];
+    // Stored in the parent company.
+    // Only `side` is set, details are in the child's event with the same `Event.id`.
     DIVESTER = 1;
+    // The only side holding the details.
     CHILD = 2;
   }
   message SpinOff {
     SpinOffType type = 1;
     SpinOffSide side = 2;
-    // For pure spin-offs this is the rate of shares.
-    // For split-offs this is the value of the new company investors who switch will get.
+    // Child shares received per parent share held (pure spin-offs) or tendered (split-offs).
     float exch_ratio = 3;
   }
   enum EffectOnInvestor {
     UNDEFINED_EFFECT_ON_INVESTOR = 0;
-    // An investor in the company involved in the corp action will see its stake diluted as a
+    // An investor in the company involved in the corp action will see their stake diluted as a
     // result of it. Use your best judgement when deciding this, there are no hard rules.
     STAKE_DILUTION = 1;
   }
@@ -274,6 +274,8 @@ message CorpAction {
     fixed32 id = 1;
     // The company id for the other side of the deal in case of acquisitions, spin-offs,
     // mergers...
+    // For complex corporate actions, look at the field notes and/or related news on the web to nail
+    // the semantics.
     uint32 counterparty_id = 2 [(db_meta) = {
       type: FOREIGN_KEY,
       foreign_table: "Company",
@@ -291,7 +293,8 @@ message CorpAction {
     // Note that complex real life corporate actions may be modelled by several `Event`s.
     // For example a Reverse Morris Trust will involve a pure spin-off and acquisition events.
     // In such case there will be `Event`s related to the Reverse Morris Trust in 4 companies:
-    // the parent, the spun-off child, the merger counterpart and the final merged entity.
+    // the parent, the spun-off child, the merger counterpart and the final merged entity. The last
+    // two may be the same company (ex: Leidos) or not (ex: CSC merged into DXC).
     oneof action {
       Distribution distribution = 6;
       StockSplit split = 7;

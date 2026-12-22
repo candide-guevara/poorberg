@@ -151,21 +151,16 @@ message AccountingStandard {
   enum Family {
     UNDEFINED_FAMILY = 0;
     US_GAAP = 1;
-    // Includes national copies such as AASB (Australia), K-IFRS (South Korea) and Ind AS (India).
     IFRS = 2;
     J_GAAP = 3;
-    // Goodwill may be offset against equity (usually retained earnings) at acquisition. In such
-    // case store the gross theoretical goodwill disclosed in the notes as `DERIVED`.
     SWISS_GAAP_FER = 4;
-    // Chinese Accounting Standards. Their operating profit includes investment income and
-    // impairments.
     CAS = 5;
-    // Other national standards, `version` names the standard (ex: FINMA for Swiss cantonal banks).
     OTHER = 6;
   }
   uint32 id = 1;
   Family family = 2;
   string version = 3;
+  string standard_name = 4;
 }
 
 message MarketClassification {
@@ -189,7 +184,7 @@ message MarketClassification {
     UNDEFINED_MARKET_TYPE = 0 [(enum_meta) = { type: NO_PERSIST }];
     DEVELOPED = 1;
     EMERGING = 2;
-    // Frontier and standalone markets, and countries not mentioned in the classification.
+    // If a country is not mentioned in the classification, treat it as trash.
     TRASH = 3;
   }
   message Buckets {
@@ -223,7 +218,6 @@ message IndustryClassification {
   int32 revision = 3 [(semantics) = { type: EPOCH_DAYS }];
 
   // Best effort, some nodes may not have an equivalent.
-  // Structure of arrays: `from_code[i]` maps to the GICS code `to_code[i]`.
   message GicsEquivalent {
     repeated uint32 from_code = 2;
     repeated uint32 to_code = 3;

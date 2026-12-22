@@ -33,7 +33,6 @@ message IncomeStatement {
   ValueAndAdj net_profit_before_tax = 6;
   // Includes the profit attributable to minority interests.
   ValueAndAdj net_profit_after_tax = 7;
-  // Computed from `net_profit_to_shareholders`.
   Value diluted_eps = 8;
   // Attributable to the shareholders of the parent, excludes minority interests.
   ValueAndAdj net_profit_to_shareholders = 9;
@@ -97,8 +96,6 @@ message CashFlowStatement {
   // Cash paid to repurchase the company's own shares, see `CorpAction.Buyback`.
   Value buybacks = 6;
   // Dividends paid to the company's shareholders.
-  // Note: before IFRS 18 (2027), IFRS lets companies classify them as operating cash flows instead
-  // of financing ones.
   Value dividends_paid = 7;
 }
 
@@ -127,7 +124,7 @@ message Guidance {
   GuidedValue fcf = 10;
   // Capital expenditures.
   GuidedValue capex = 11;
-  // Effective tax rate, between [0,1], guided with the `LEVEL` form.
+  // Effective tax rate, between [0,1].
   GuidedValue tax_rate = 12;
 
   // Sector metrics, see `Earnings.Financials_Banks` and `Earnings.Financials_Insurance`.

@@ -20,7 +20,7 @@ message FieldNote {
 
   enum Type {
     UNDEFINED_TYPE = 0;
-    // Source document from which the data on the field was taken from.
+    // Source document from which the data on the field was taken.
     // Useful to indicate the url for a fund/index report, company filing, corporate action...
     SOURCE = 1;
     // Short explanation on how a value was calculated.

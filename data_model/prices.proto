@@ -19,7 +19,6 @@ message PriceSeries {
     MARKET = 1;
     // Fund net asset value, `ticker_id` must be unset.
     NAV = 2;
-    // Index level, `ticker_id` must be unset.
     INDEX = 3;
   }
   message S {
@@ -74,7 +73,7 @@ message TargetPrice {
       type: FOREIGN_KEY,
       foreign_table: "Company",
     }];
-    // Different analyst may use different tickers for the same security.
+    // Different analysts may use different tickers for the same security.
     uint32 ticker_id = 2 [(db_meta) = {
       type: FOREIGN_KEY,
       foreign_table: "Ticker",
