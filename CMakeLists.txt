@@ -59,6 +59,40 @@ add_compile_options(-Wall -Wextra -Werror)
 
 add_subdirectory(storage)
 
+# Every folder of the repository gets a gitignored `Makefile` to build and test in place, see
+# `etc/Makefile.in`. New folders only get one when CMake is rerun.
+function(generate_makefile dir)
+  # The targets are those of the closest folder with a `CMakeLists.txt`.
+  set(DIR ${dir})
+  while(NOT EXISTS ${PROJECT_SOURCE_DIR}/${DIR}/CMakeLists.txt)
+    cmake_path(GET DIR PARENT_PATH DIR)
+  endwhile()
+  if(DIR STREQUAL "")
+    set(NINJA_TARGET all)
+  else()
+    set(NINJA_TARGET ${DIR}/all)
+  endif()
+  configure_file(${PROJECT_SOURCE_DIR}/etc/Makefile.in ${PROJECT_SOURCE_DIR}/${dir}/Makefile @ONLY)
+endfunction()
+execute_process(COMMAND git ls-files --cached --others --exclude-standard
+  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+  OUTPUT_VARIABLE REPO_FILES
+  COMMAND_ERROR_IS_FATAL ANY)
+string(REPLACE "\n" ";" REPO_FILES "${REPO_FILES}")
+set(REPO_DIRS)
+foreach(file ${REPO_FILES})
+  cmake_path(GET file PARENT_PATH dir)
+  while(NOT dir STREQUAL "")
+    list(APPEND REPO_DIRS ${dir})
+    cmake_path(GET dir PARENT_PATH dir)
+  endwhile()
+endforeach()
+list(REMOVE_DUPLICATES REPO_DIRS)
+generate_makefile("")
+foreach(dir ${REPO_DIRS})
+  generate_makefile(${dir})
+endforeach()
+
 # `format` rewrites our sources and markdown files in place, `check-format` fails if one of them is
 # not formatted.
 find_program(CLANG_FORMAT clang-format REQUIRED)

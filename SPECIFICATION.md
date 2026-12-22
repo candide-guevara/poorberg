@@ -40,6 +40,8 @@ focus on being 90% correct and introduce simplifications to standardize instrume
 * Use the clang toolchain and standard libraries.
 * Use CMake + Ninja for building code, the build flavors are the presets of `CMakePresets.json`.
   Build artifacts go wherever `build/` points to.
+* Every folder of the repository gets a CMake-generated, gitignored `Makefile` (`make build`, `make
+  test`, `make format`...).
 * Dependencies are built from source with the same compiler and flags as our code.
 * TODO: decide how to statically link the dependencies that cannot easily be built from source (eg.
   OpenSSL, Arch only ships it as a shared library). Until then, nothing is statically linked.
