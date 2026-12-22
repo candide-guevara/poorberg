@@ -15,7 +15,7 @@ The goal of this project is to create a financial analysis app based on a homegr
     the code.
   * State rules and invariants, not how they are implemented: never repeat what the code comments
     already say.
-  * If this specification gets to large, rewrite some sections to re-summarize and leave out
+  * If this specification gets too large, rewrite some sections to re-summarize and leave out
     details.
 * When spawning subagents, they must have a fresh context: simply point it to the relevant specs and
   tell it what it must do.

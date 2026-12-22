@@ -35,8 +35,8 @@ enum Region {
   APAC = 3;
 }
 
-enum Continent {
-  UNDEFINED_CONTINENT = 0;
+enum SubRegion {
+  UNDEFINED_SUB_REGION = 0;
   N_AMERICA = 1;
   S_AMERICA = 2;
   W_EUROPE = 3;
@@ -49,8 +49,9 @@ enum Continent {
 
 enum DistributionType {
   UNDEFINED_DISTRIBUTION_TYPE = 0;
-  QUALIFIED_DIVIDEND = 1;
-  UNQUALIFIED_DIVIDEND = 2;
+  DIVIDEND = 1;
+  // One-off dividend, excluded from yield calculations.
+  SPECIAL_DIVIDEND = 2;
   INTERESTS = 3;
   CAPITAL_GAINS = 4;
   RETURN_OF_CAPITAL = 5;
@@ -139,7 +140,7 @@ message Country {
   }];
   string full_name = 4;
   Region region = 5;
-  Continent continent = 6;
+  SubRegion sub_region = 6;
 }
 
 message AccountingStandard {
@@ -150,7 +151,17 @@ message AccountingStandard {
   enum Family {
     UNDEFINED_FAMILY = 0;
     US_GAAP = 1;
+    // Includes national copies such as AASB (Australia), K-IFRS (South Korea) and Ind AS (India).
     IFRS = 2;
+    J_GAAP = 3;
+    // Goodwill may be offset against equity (usually retained earnings) at acquisition. In such
+    // case store the gross theoretical goodwill disclosed in the notes as `DERIVED`.
+    SWISS_GAAP_FER = 4;
+    // Chinese Accounting Standards. Their operating profit includes investment income and
+    // impairments.
+    CAS = 5;
+    // Other national standards, `version` names the standard (ex: FINMA for Swiss cantonal banks).
+    OTHER = 6;
   }
   uint32 id = 1;
   Family family = 2;
@@ -178,7 +189,7 @@ message MarketClassification {
     UNDEFINED_MARKET_TYPE = 0 [(enum_meta) = { type: NO_PERSIST }];
     DEVELOPED = 1;
     EMERGING = 2;
-    // If a country is not mentioned in the classification, treat it as trash.
+    // Frontier and standalone markets, and countries not mentioned in the classification.
     TRASH = 3;
   }
   message Buckets {
@@ -212,6 +223,7 @@ message IndustryClassification {
   int32 revision = 3 [(semantics) = { type: EPOCH_DAYS }];
 
   // Best effort, some nodes may not have an equivalent.
+  // Structure of arrays: `from_code[i]` maps to the GICS code `to_code[i]`.
   message GicsEquivalent {
     repeated uint32 from_code = 2;
     repeated uint32 to_code = 3;
@@ -266,7 +278,7 @@ message Company {
     NOT_ACTIVE = 3;
   }
   message Details {
-    State type = 1;
+    State state = 1;
     string name = 2;
     // https://lei.bloomberg.com/
     string lei = 3 [
@@ -314,6 +326,10 @@ message Security {
     // See the fund table to know the subtype.
     MUTUAL_FUND = 4;
     INDEX = 5;
+    // See the `CorpAction.Offering` that issued it to know the subtype and terms.
+    BOND = 6;
+    // See the `CorpAction.Offering` that issued it to know the subtype and terms.
+    PREFERRED_STOCK = 7;
   }
   Type type = 3;
   // For ADRs this is the depositary company.
@@ -332,6 +348,14 @@ message Security {
     NOT_ACTIVE = 2;
   }
   State state = 6;
+  // Number of base shares that one unit of this security represents.
+  // The base share is a share of the issuer for stocks, and of `underlying_id` for ADRs.
+  // Must be > 0 for `STOCK` and `ADR`, and 0 for all other types since they do not represent common
+  // equity. Only the current value is stored, its history is in the `StockSplit` events.
+  // `BalanceSheet.outstanding_shares` counts base shares, so the market cap can be computed from
+  // the price of any class: price / shares_equivalent * outstanding_shares.
+  // Examples: 1 for GOOG and GOOGL, 1/1500 for BRK.B (base share is BRK.A), 5 for the TSM ADR.
+  float shares_equivalent = 7 [(consistency) = { type: ADV_CONSTRAINT }];
 }
 
 message Ticker {

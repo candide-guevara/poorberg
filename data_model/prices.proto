@@ -19,6 +19,7 @@ message PriceSeries {
     MARKET = 1;
     // Fund net asset value, `ticker_id` must be unset.
     NAV = 2;
+    // Index level, `ticker_id` must be unset.
     INDEX = 3;
   }
   message S {
@@ -35,6 +36,9 @@ message PriceSeries {
     // Days elapsed since the previous element, the first element is 0 since it falls on `init_ts`.
     // The date of the i-th element is `init_ts` plus the sum of the first i+1 deltas.
     repeated uint32 day_deltas = 4;
+    // Always adjusted for splits.
+    // Market prices are not adjusted for distributions.
+    // NAVs and index levels are as published, see `Index.Header.distr_method` for indices.
     repeated float closes = 5;
     // Stored as deltas from the closing price following this formula:
     // real_open = close * (1 + open / 1024)

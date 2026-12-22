@@ -31,8 +31,12 @@ message IncomeStatement {
   ValueAndAdj ebitda = 4;
   ValueAndAdj ebit = 5;
   ValueAndAdj net_profit_before_tax = 6;
+  // Includes the profit attributable to minority interests.
   ValueAndAdj net_profit_after_tax = 7;
+  // Computed from `net_profit_to_shareholders`.
   Value diluted_eps = 8;
+  // Attributable to the shareholders of the parent, excludes minority interests.
+  ValueAndAdj net_profit_to_shareholders = 9;
 }
 
 message BalanceSheet {
@@ -58,6 +62,7 @@ message BalanceSheet {
     Value share_count = 2;
   }
   repeated StockHolding stock_holdings = 9;
+  // Common shares only, counted in base shares (see `Security.shares_equivalent`).
   Value outstanding_shares = 10;
   Value total_assets = 11;
   // Remaining Performance Obligations: contracted revenue not yet recognized.
@@ -89,6 +94,12 @@ message CashFlowStatement {
   // operating and investment cash flows. This includes cash flows from long term debt, dividend
   // distributions, stock offerings...
   Value cf_financing = 5;
+  // Cash paid to repurchase the company's own shares, see `CorpAction.Buyback`.
+  Value buybacks = 6;
+  // Dividends paid to the company's shareholders.
+  // Note: before IFRS 18 (2027), IFRS lets companies classify them as operating cash flows instead
+  // of financing ones.
+  Value dividends_paid = 7;
 }
 
 // We are only interested in guidance with a fiscal year granularity: quarterly guidance is
@@ -116,7 +127,7 @@ message Guidance {
   GuidedValue fcf = 10;
   // Capital expenditures.
   GuidedValue capex = 11;
-  // Effective tax rate, between [0,1].
+  // Effective tax rate, between [0,1], guided with the `LEVEL` form.
   GuidedValue tax_rate = 12;
 
   // Sector metrics, see `Earnings.Financials_Banks` and `Earnings.Financials_Insurance`.
@@ -129,6 +140,8 @@ message Guidance {
   }
   Financials_Banks financials_banks = 13;
   Financials_Insurance financials_insurance = 14;
+  // See `IncomeStatement.net_profit_to_shareholders`.
+  GuidedValue net_profit_to_shareholders = 15;
 }
 
 message Earnings {
@@ -188,6 +201,6 @@ message Earnings {
     Financials_Insurance financials_insurance = 8;
   }
   // Ordered by decreasing report end date.
-  // Second sorting key is the period type.
+  // Second sorting key is the period type, longest first (ex: `FULL_YEAR` before `QUARTER`).
   repeated Report reports = 2;
 }

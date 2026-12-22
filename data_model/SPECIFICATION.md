@@ -13,7 +13,7 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 * The datamodel must be optimized for read heavy workloads. Tradeoffs in write performance are OK if
   they can be justified by speeding-up the reads.
 * The datamodel must have built-in consistency checks and be normalized to reduce replication.
-* The datamodel must be queriable by fast-cheap AI agents (ex claude-sonnet). This means the
+* The datamodel must be queryable by fast-cheap AI agents (ex claude-sonnet). This means the
   description of the model should be short and its semantics should be simple.
 
 ### Limitations
@@ -203,7 +203,7 @@ Introduce the following helper functions to make extracting comments easy.
 
 * `absl::StatusOr<std::string> PrintDescWithComments(absl::string_view msg_name, bool
   include_nested)` to print a proto message definition with its comments. `msg_name` can point to a
-  nested message (aka `Foo.Bar`). We tolerate using the Idtree name (aka `FooTable` is equivalent to
+  nested message (aka `Foo.Bar`). We tolerate using the IdTree name (aka `FooTable` is equivalent to
   `Foo`). Also add an overload that accepts the `Descriptor`.
 * `absl::StatusOr<std::string> GetFieldComments(absl::string_view name)` to print the comments
   attached to a field (aka `Foo.Bar.baz` or `FooTable.Bar.baz`). Also add an overload that accepts
@@ -375,7 +375,7 @@ an error midway should leave both DBs in a consistent state.
 #### Note validation
 
 Since a note refers to a message instance using field IDs and repeated elements indexes, there is
-the risk of both DBs running out of sync.
+the risk of both DBs falling out of sync.
 
 Introduce the following helper function to make writing notes safe.
 
@@ -386,16 +386,16 @@ In the "upsert" methods of `WriteModelStorage` we need to add additional checks 
 an existing key.
 
 * If the call does not contain `FieldNote` then check the existing note matches the new value.
-* If the call does not contain `FieldNote` and the data repeated fields (especially ones tagged with
-  `Consistency.OVERLAID`) then compare the old and new data to determine whether some notes may not
-  be valid anymore since they use an old index.
+* If the call does not contain `FieldNote` and the data has repeated fields (especially ones tagged
+  with `Consistency.OVERLAID`) then compare the old and new data to determine whether some notes may
+  not be valid anymore since they use an old index.
 
 If these checks fail then abort the write. Do them at the beginning before anything is written.
 
 #### Compaction
 
-`WriteModelStorage` should expose a compaction API (see `../storage/raw/compaction.h`) that process
-both data and notes.
+`WriteModelStorage` should expose a compaction API (see `../storage/raw/compaction.h`) that
+processes both data and notes.
 
 It will run a vanilla compaction on the data. Then scan all field notes making sure they are in the
 data DB, if not then it can clear the field note entry in the IdTree and blob. Finally, run a
@@ -463,7 +463,7 @@ The important part here is to implement zero-copy, zero-serialization/deserializ
 interoperability where reasonable.
 
 For this reason, instead of using `protoc` to generate python code, we will use the C shim API to
-manipulate data on the C++ side and just present python with an opaque pointer. We will generate
+manipulate data on the C++ side and just present python with an opaque pointer. We will generate a
 python module to wrap the C API for all proto message definitions. It will expose only read methods.
 
 TIP: If python code generation can be made deterministic by implementing a `protoc` extension, use
@@ -471,9 +471,9 @@ this option instead of the AI agent emitting the python code for every proto mes
 
 #### Enabling cheapo AI models
 
-We need to make as easy as possible for cheap models to generate python scripts implementing complex
-queries to the model. Write `AGENTS_README.md` describing all details needed to use the scripting
-facility. This includes the API for the model storage API and proto message API.
+We need to make it as easy as possible for cheap models to generate python scripts implementing
+complex queries to the model. Write `AGENTS_README.md` describing all details needed to use the
+scripting facility. This includes the API for the model storage API and proto message API.
 
 To verify `AGENTS_README.md` is actionable. Spawn a sonnet model and ask it to generate scripts to
 fulfill the following queries:

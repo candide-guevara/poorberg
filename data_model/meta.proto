@@ -39,6 +39,9 @@ message Consistency {
     // This string field has always a fixed length of `len`.
     // If the value may not exist, the field has a `(default)` used in such case.
     STR_ARRAY = 3;
+    // A constraint too advanced to be expressed by the other types (ex: it depends on other
+    // fields). Refer to the field comment to know exactly how to enforce it.
+    ADV_CONSTRAINT = 4;
   }
   Type type = 1;
   uint32 len = 2;
@@ -47,13 +50,14 @@ message Consistency {
 // Added semantics to a field.
 message SemanticsTag {
   enum Type {
+    UNDEFINED_TYPE = 0;
     // Number of days since the unix epoch.
     // Timezone-agnostic, this is meant to represent a date as opposed to a point in time.
     // Example: "2025/jun/16 01:00:00 CEST" translates to the number of days between 1970/jan/01
     // and 2025/jun/16, instead of 2025/jun/15 (which is the date when time is translated to UTC).
-    EPOCH_DAYS = 0;
+    EPOCH_DAYS = 1;
     // Timestamp in epoch seconds.
-    EPOCH_TS = 1;
+    EPOCH_TS = 2;
   }
   Type type = 1;
 }
@@ -73,7 +77,7 @@ message MessageMetadata {
   enum Type {
     UNDEFINED_TYPE = 0;
     // Indicates that a table should be created from a proto message.
-    // The FIRST field of the proto message (aka field number 1) should be an uint32 named `id`.
+    // The FIRST field of the proto message (aka field number 1) should be a uint32 named `id`.
     TABLE = 1;
     // One table per `TABLE` message of the main DB, named after it (ex: `CompanyNotes`).
     // The `id` field holds the id of the row it refers to in that table.

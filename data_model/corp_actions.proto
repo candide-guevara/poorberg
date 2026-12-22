@@ -37,6 +37,7 @@ message CorpAction {
   message Distribution {
     DistributionType distr_type = 1;
     DividendType div_type = 2;
+    // Per share, in `Event.currency_id`.
     float amount = 3;
     uint32 security_id = 4 [(db_meta) = {
       type: FOREIGN_KEY,
@@ -45,7 +46,10 @@ message CorpAction {
   }
   // If a stock split triggers a split in an associated ADR/GDR,
   // that split is keyed on the depositary company.
-  // These events should trigger a re-write of the prices table.
+  // These events trigger a rewrite of the split security prices. A split of the base share also
+  // rewrites all the issuer per-share figures (EPS, share counts, distributions, target prices...),
+  // so that historical figures are always comparable. A split of any other security (other share
+  // class, ADR) only changes its `Security.shares_equivalent`.
   message StockSplit {
     // For example for a 3-for-2 split (2 shares become 3) we have { from: 2.0, into: 3.0 }.
     float from = 1;
@@ -133,6 +137,8 @@ message CorpAction {
     SALE = 2;
     // Stored in the parent company selling a division or a subsidiary.
     // Only `side` is set, details are in the acquirer's event with the same `Event.id`.
+    // There are only 2 parties: the acquirer's `counterparty_id` is the parent, the sold business
+    // needs no `Company` row of its own.
     DIVESTITURE = 3;
   }
   enum CompensationType {
@@ -162,6 +168,7 @@ message CorpAction {
   message Acquisition {
     AcquisitionSide side = 1;
     // Fraction of the target's shares bought in this transaction, between [0,1].
+    // For divestitures, the fraction of the sold business.
     // 0 if not disclosed (ex: private targets announced as "a majority stake").
     float stake = 2;
     // The cost for the acquirer.
@@ -236,6 +243,28 @@ message CorpAction {
     }];
     float ratio = 3;
   }
+  // Share repurchase program, `Event.date` is the announcement date.
+  // The amounts actually spent are in `CashFlowStatement.buybacks`.
+  message Buyback {
+    enum Type {
+      UNDEFINED_TYPE = 0;
+      OPEN_MARKET = 1;
+      // Fixed price or Dutch auction offer to all shareholders.
+      TENDER_OFFER = 2;
+      // Accelerated share repurchase: shares delivered upfront by a bank.
+      ASR = 3;
+    }
+    Type type = 1;
+    // In `Event.currency_id`.
+    float authorized_amount = 2;
+    // Tender offers only: price paid per share.
+    optional float price = 3;
+    optional int32 expiry = 4 [(semantics) = { type: EPOCH_DAYS }];
+    uint32 security_id = 5 [(db_meta) = {
+      type: FOREIGN_KEY,
+      foreign_table: "Security",
+    }];
+  }
   // Too esoteric to be standardized.
   message MiscCorpAction {
     EffectOnInvestor effect = 1;
@@ -272,6 +301,7 @@ message CorpAction {
       SpinOff spinoff = 11;
       MiscCorpAction misc = 12;
       SecurityExchange security_exchange = 13;
+      Buyback buyback = 14;
     }
   }
   // Ordered by most recent dates first.

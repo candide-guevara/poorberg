@@ -44,6 +44,7 @@ message FundFees {
 
 message FundPortfolio {
   float total_assets = 1;
+  // Price over earnings.
   // If this is not provided by the fund company, leave it undefined.
   Value aggregate_per = 2;
   // Price over sales.
@@ -91,6 +92,7 @@ message FundPerformance {
 message FundDistribution {
   repeated DistributionType types = 1;
   repeated int32 ex_dates = 2 [(semantics) = { type: EPOCH_DAYS }];
+  // Per share, in `FundReport.currency_id`.
   repeated float amounts = 3;
 }
 
@@ -137,6 +139,8 @@ message Fund {
     location: MAIN,
   };
   // The security determines whether this is an ETF or mutual fund.
+  // The fund domicile is the country prefix of the security ISIN.
+  // Accumulating funds have no distributions in their reports.
   uint32 id = 1 [(db_meta) = {
     type: FOREIGN_KEY,
     foreign_table: "Security",
