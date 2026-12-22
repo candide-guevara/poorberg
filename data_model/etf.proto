@@ -43,6 +43,7 @@ message FundFees {
 }
 
 message FundPortfolio {
+  // Net assets of the whole fund, all share classes included.
   float total_assets = 1;
   // Price over earnings.
   // If this is not provided by the fund company, leave it undefined.
@@ -63,10 +64,12 @@ message FundPortfolio {
     foreign_table: "Country",
   }];
   repeated float country_weights = 7;
+  // Net assets of this share class, unset when the fund has a single class.
+  optional float class_assets = 8;
 }
 
 // Performance for total return.
-// Performance is stored as growth ratios. Example: a 10% increase is encoded as 1.10.
+// Performance is stored as growth rates. Example: a 10% increase is encoded as 0.10.
 message FundPerformance {
   message Cumulative {
     int32 as_of = 1 [(semantics) = { type: EPOCH_DAYS }];
@@ -76,7 +79,7 @@ message FundPerformance {
     repeated float benchs = 4;
   }
   // Example to say the fund has gained 5% in the last 3 years compared to the benchmark's 4%:
-  // { months: [36], navs: [1.05], benchs: [1.04] }
+  // { months: [36], navs: [0.05], benchs: [0.04] }
   Cumulative cumulative = 1;
 
   message CalendarYear {

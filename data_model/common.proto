@@ -37,14 +37,20 @@ enum Region {
 
 enum SubRegion {
   UNDEFINED_SUB_REGION = 0;
+  // US and Canada.
   N_AMERICA = 1;
-  S_AMERICA = 2;
+  // Mexico, Central and South America, Caribbean.
+  LATAM = 2;
   W_EUROPE = 3;
   E_EUROPE = 4;
   AFRICA = 5;
   MIDDLE_EAST = 6;
-  CONTINENTAL_ASIA = 7;
-  ASIA_PACIFIC = 8;
+  // Ex: China, Japan, South Korea, Taiwan.
+  EAST_ASIA = 7;
+  // Ex: India, Pakistan, Bangladesh.
+  SOUTH_ASIA = 8;
+  // Southeast Asia and Oceania (ex: Indonesia, Singapore, Australia).
+  ASIA_PACIFIC = 9;
 }
 
 enum DistributionType {

@@ -31,6 +31,11 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 * Where resolution or precise time does not affect correctness, we translate time to
   timezone-agnostic dates.
 
+### Conventions
+
+* Ratios are stored as plain numbers, the result of the division: never percentages nor basis points
+  (ex: 0.0006 for a 0.06% TER, 0.10 for a 10% growth).
+
 
 ## Bootstrapping
 

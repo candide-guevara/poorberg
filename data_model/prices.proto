@@ -107,6 +107,7 @@ message AvgExchangeRate {
     // Always lands on the WMR Closing Spot Rate time.
     repeated sfixed64 from_ts = 2 [(semantics) = { type: EPOCH_TS }];
     repeated float rates = 3;
+    // Standard deviation of the daily rates within the month, divided by the average in `rates`.
     repeated float stddevs = 4;
   }
   repeated Pair pairs = 2;

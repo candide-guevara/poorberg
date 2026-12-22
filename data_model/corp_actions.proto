@@ -25,6 +25,8 @@ message CorpAction {
   enum OfferingType {
     UNDEFINED_OFFERING_TYPE = 0;
     IPO = 1;
+    // Only issuances announced by the company itself (ex: press release), not routine issuance
+    // programs. Each tranche is its own event, tranches of the same deal share the same `Event.id`.
     VANILLA_BOND = 2;
     // Follow-up offering of regular stock.
     VANILLA_STOCK = 3;
@@ -116,7 +118,7 @@ message CorpAction {
     // Conversion date for preferred stock.
     optional int32 maturity = 7 [(semantics) = { type: EPOCH_DAYS }];
     CallableType callable = 8;
-    ConversionRateType conv_rate = 9;
+    ConversionRateType conversion_type = 9;
     GreenshoeType greenshoe = 10;
     // For stock offerings there may be lock-up periods after an offering
     // during which selling, transferring, or hedging shares is prohibited.
@@ -125,6 +127,8 @@ message CorpAction {
       type: FOREIGN_KEY,
       foreign_table: "Security",
     }];
+    // Only for `FIXED` conversions: common shares received for each security of `par_value`.
+    optional float fixed_conv_shares = 13;
   }
   enum AcquisitionSide {
     UNDEFINED_ACQUISITION_SIDE = 0 [(enum_meta) = { type: NO_PERSIST }];
@@ -282,8 +286,8 @@ message CorpAction {
     }];
     // The date when this was officially communicated.
     int32 date = 3 [(semantics) = { type: EPOCH_DAYS }];
-    // For dividends: the ex-date
-    // For splits: the open time of the exchange for the primary listing.
+    // When the action takes effect (ex: ex-date for dividends, open time of the primary listing
+    // exchange for splits, closing for M&A, first trading day for spin-offs and IPOs).
     sfixed64 inforce_ts = 4 [(semantics) = { type: EPOCH_TS }];
     uint32 currency_id = 5 [(db_meta) = {
       type: FOREIGN_KEY,
