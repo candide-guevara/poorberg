@@ -306,8 +306,8 @@ indexing instead of parsing the whole blob.
 
 When updating the datamodel, we may need to keep track of some numbers. For example, corporate
 actions use an ID field to link event between them across companies. This ID is not a key in any
-IdTree so uniqueness constraints are not enforced. `HighwaterMarks` is a single row table that
-can be updated in place. Provide the following API:
+IdTree so uniqueness constraints are not enforced. `HighwaterMarks` is a single row table that can
+be updated in place. Provide the following API:
 
 ```
 class HighwatermarkHelper {
