@@ -127,13 +127,24 @@ message DataModel {
   };
   message SchemaVersion {
     // Bump for NON backward compatible schema changes.
-    uint32 major = 1 [(default) = { _uint32: 1 }, (consistency) = { type: STRICTLY_POSITIVE }];
+    uint32 major = 1 [(default) = { _uint32: 1 }, (consistency) = { type: STRICTLY_POSITIVE, }];
     // Bump for backward compatible schema changes.
     // Examples: backward compatible change on a proto message, add a new table...
-    uint32 minor = 2 [(default) = { _uint32: 1 }, (consistency) = { type: STRICTLY_POSITIVE }];
+    uint32 minor = 2 [(default) = { _uint32: 1 }, (consistency) = { type: STRICTLY_POSITIVE, }];
   }
   // The table should be a single row.
   uint32 id = 1 [(default) = { _uint32: 1 }];
   SchemaVersion schema_version = 2;
   sfixed64 updated_at = 3 [(semantics) = { type: EPOCH_TS }];
+}
+
+// Some bookkeeping records needed when updating the model.
+message HighwaterMarks {
+  option (msg_meta) = {
+    type: TABLE,
+    location: MAIN,
+  };
+  // The table should be a single row.
+  uint32 id = 1 [(default) = { _uint32: 1 }];
+  sfixed32 corp_action_next_free_id = 2 [(default) = { _uint32: 1 }, (consistency) = { type: STRICTLY_POSITIVE, }];
 }

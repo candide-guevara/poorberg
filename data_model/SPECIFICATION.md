@@ -19,10 +19,12 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 ### Limitations
 
 * We are not Bloomberg: perfect data and precise representation of the complexity of an instrument
-  are out of reach. Instead we will focus on being 99% correct and introduce simplifications to
+  are out of reach. Instead we will focus on being 90% correct and introduce simplifications to
   standardize instruments across several dimensions to allow analytics.
   * For complex non-standard semantics the model has an annotation system to add text that can be
     understood by humans and AI agents.
+  * We do not want to make the model brittle by overspecifying small details, instead we specify
+    what applies ~90% of the cases and leave the rest common sense.
 
 ### Best effort
 
@@ -299,6 +301,26 @@ It will build the following indexes:
 Most of the time fields to be indexed are among the first fields in a proto message. Where it makes
 sense, generate special proto wire format deserializers that will just yield what is needed for
 indexing instead of parsing the whole blob.
+
+#### Highwatermarks API
+
+When updating the datamodel, we may need to keep track of some numbers. For example, corporate
+actions use an ID field to link event between them across companies. This ID is not a key in any
+IdTree so uniqueness constraints are not enforced. `HighwaterMarks` is a single row table that
+can be updated in place. Provide the following API:
+
+```
+class HighwatermarkHelper {
+public:
+  // Where "X" is a field in the `HighwaterMarks` table.
+  // It reads the current value for "X".
+  // Updates the row in place bumping "X" by 1.
+  // Returns the value read.
+  absl::StatusOr<uint32_t> ReadAndIncrementX();
+private:
+  WriteModelStorage* unowned_storage_;
+};
+```
 
 #### Currency conversion
 

@@ -2,7 +2,7 @@
 
 The goal of this project is to create a financial analysis app based on a homegrown datastructure.
 We are NOT Bloomberg: perfect data and precise data modelling are out of reach. Instead we will
-focus on being 99% correct and introduce simplifications to standardize instruments.
+focus on being 90% correct and introduce simplifications to standardize instruments.
 
 ## Expected agent behavior
 
