@@ -63,11 +63,11 @@ add_subdirectory(storage)
 # `etc/Makefile.in`. New folders only get one when CMake is rerun.
 function(generate_makefile dir)
   # The targets are those of the closest folder with a `CMakeLists.txt`.
-  set(DIR ${dir})
+  set(DIR "${dir}")
   while(NOT EXISTS ${PROJECT_SOURCE_DIR}/${DIR}/CMakeLists.txt)
     cmake_path(GET DIR PARENT_PATH DIR)
   endwhile()
-  if(DIR STREQUAL "")
+  if("${DIR}" STREQUAL "")
     set(NINJA_TARGET all)
   else()
     set(NINJA_TARGET ${DIR}/all)
