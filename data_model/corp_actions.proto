@@ -48,10 +48,7 @@ message CorpAction {
   }
   // If a stock split triggers a split in an associated ADR/GDR,
   // that split is keyed on the depositary company.
-  // These events trigger a rewrite of the split security prices. A split of the base share also
-  // rewrites all the issuer per-share figures (EPS, share counts, distributions, target prices...),
-  // so that historical figures are always comparable. A split of any other security (other share
-  // class, ADR) only changes its `Security.shares_equivalent`.
+  // See `ingestion/splits/SPECIFICATION.md` for how splits are applied to the model.
   message StockSplit {
     // For example for a 3-for-2 split (2 shares become 3) we have { from: 2.0, into: 3.0 }.
     float from = 1;
@@ -175,6 +172,7 @@ message CorpAction {
     // have opaque valuations, or have esoteric shareholder compensation clauses.
     // In any case, this value should take into account all types of compensation now and in the
     // future.
+    // Excludes the debt of the target, unlike many figures published in the press.
     float transaction_cost = 3;
 
     CompensationType compensation = 4;
@@ -184,6 +182,8 @@ message CorpAction {
     // Structure of arrays.
     repeated PremiumMetricType premium_types = 6;
     repeated float premium_ratio = 7;
+    // `MIXED_CASH_STOCK` only: the part of `transaction_cost` paid in cash, whoever receives it.
+    optional float cash_amount = 8;
   }
   // Aka "merger of equals" or consolidation.
   // Stored in each merging company, each with its own `share_exch_ratio`.
@@ -274,6 +274,14 @@ message CorpAction {
     EffectOnInvestor effect = 1;
   }
   message Event {
+    enum State {
+      UNDEFINED_STATE = 0 [(enum_meta) = { type: NO_PERSIST }];
+      // Announced but not in force yet.
+      PENDING = 1;
+      // In force since `inforce_ts`.
+      COMPLETED = 2;
+      CANCELLED = 3;
+    }
     // Events may involve several parties (ex: the seller and buyer), we need an id to link them.
     fixed32 id = 1;
     // The company id for the other side of the deal in case of acquisitions, spin-offs,
@@ -288,17 +296,15 @@ message CorpAction {
     int32 date = 3 [(semantics) = { type: EPOCH_DAYS }];
     // When the action takes effect (ex: ex-date for dividends, open time of the primary listing
     // exchange for splits, closing for M&A, first trading day for spin-offs and IPOs).
+    // Unset for `CANCELLED` events, and for `PENDING` ones if not known yet.
     sfixed64 inforce_ts = 4 [(semantics) = { type: EPOCH_TS }];
     uint32 currency_id = 5 [(db_meta) = {
       type: FOREIGN_KEY,
       foreign_table: "Currency",
     }];
 
-    // Note that complex real life corporate actions may be modelled by several `Event`s.
-    // For example a Reverse Morris Trust will involve a pure spin-off and acquisition events.
-    // In such case there will be `Event`s related to the Reverse Morris Trust in 4 companies:
-    // the parent, the spun-off child, the merger counterpart and the final merged entity. The last
-    // two may be the same company (ex: Leidos) or not (ex: CSC merged into DXC).
+    // Complex corporate actions are modelled by several `Event`s, see the examples in
+    // `ingestion/corp_action_modelling/SPECIFICATION.md`.
     oneof action {
       Distribution distribution = 6;
       StockSplit split = 7;
@@ -310,6 +316,7 @@ message CorpAction {
       SecurityExchange security_exchange = 13;
       Buyback buyback = 14;
     }
+    State state = 15;
   }
   // Ordered by most recent dates first.
   repeated Event events = 2;

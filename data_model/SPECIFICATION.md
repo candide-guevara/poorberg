@@ -37,6 +37,8 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 
 * Ratios are stored as plain numbers, the result of the division: never percentages nor basis points
   (ex: 0.0006 for a 0.06% TER, 0.10 for a 10% growth).
+* Proto comments explain how the model encodes data, never accounting definitions. Those go in
+  `HUMANS.md`, which agents do not need to read.
 
 
 ## Bootstrapping
@@ -293,8 +295,8 @@ It will build the following indexes:
 * A multimap from active isin codes to pointers into the corresponding `TickerIndexValue`.
 * A multimap from non-delisted ticker codes to pointers into the corresponding `TickerIndexValue`.
 * An ordered list of pairs: active company names, pointer into the corresponding `TickerIndexValue`.
-  * This is a list so prefix searches can use binary search and regex searches are just a brute
-    force linear scans.
+  * This is a list so prefix searches can use binary search and regex searches are just brute force
+    linear scans.
 
 #### Fast index building
 
@@ -305,7 +307,7 @@ indexing instead of parsing the whole blob.
 #### Highwatermarks API
 
 When updating the datamodel, we may need to keep track of some numbers. For example, corporate
-actions use an ID field to link event between them across companies. This ID is not a key in any
+actions use an ID field to link events between them across companies. This ID is not a key in any
 IdTree so uniqueness constraints are not enforced. `HighwaterMarks` is a single row table that can
 be updated in place. Provide the following API:
 
@@ -414,9 +416,8 @@ In the "upsert" methods of `WriteModelStorage` we need to add additional checks 
 an existing key.
 
 * If the call does not contain `FieldNote` then check the existing note matches the new value.
-* If the call does not contain `FieldNote` and the data has repeated fields (especially ones tagged
-  with `Consistency.OVERLAID`) then compare the old and new data to determine whether some notes may
-  not be valid anymore since they use an old index.
+* If the call does not contain `FieldNote` and the data has repeated fields then compare the old and
+  new data to determine whether some notes may not be valid anymore since they use an old index.
 
 If these checks fail then abort the write. Do them at the beginning before anything is written.
 

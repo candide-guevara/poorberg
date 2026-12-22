@@ -24,24 +24,14 @@ message DbMetadata {
 message Consistency {
   enum Type {
     UNDEFINED_TYPE = 0;
-    // Applies to repeated fields.
-    // To be space efficient, elements will be overlaid like this:
-    // For a message with fields { f1, f2, f3 } and values
-    // overlaid_f = [ {f1:3, f2:2, f3:4}, {f3:1}, {f1:6, f3:7} ]
-    // The ACTUAL values are overlaid starting from the first
-    // overlaid_f = [ {f1:3, f2:2, f3:4}, {f1:3, f2:2, f3:1}, {f1:6, f2:2, f3:7} ]
-    // Note: if any element is set in an overlaid element then it MUST also be set in the first
-    //       element. The goal is to read only the first element in most cases unless historical
-    //       data is needed.
-    OVERLAID = 1;
     // This integer must always be > 0.
-    STRICTLY_POSITIVE = 2;
+    STRICTLY_POSITIVE = 1;
     // This string field always has a fixed length of `len`.
     // If the value may not exist, the field has a `(default)` used in such case.
-    STR_ARRAY = 3;
+    STR_ARRAY = 2;
     // A constraint too advanced to be expressed by the other types (ex: it depends on other
     // fields). Refer to the field comment to know exactly how to enforce it.
-    ADV_CONSTRAINT = 4;
+    ADV_CONSTRAINT = 3;
   }
   Type type = 1;
   uint32 len = 2;
@@ -58,6 +48,10 @@ message SemanticsTag {
     EPOCH_DAYS = 1;
     // Timestamp in epoch seconds.
     EPOCH_TS = 2;
+    // Applies to repeated fields: the history of a group of values that change over time.
+    // Elements are ordered from most to least recent.
+    // Each element is a full snapshot: an unset field means no value.
+    SNAPSHOTS = 3;
   }
   Type type = 1;
 }
@@ -156,7 +150,7 @@ message HighwaterMarks {
   };
   // The table should be a single row.
   uint32 id = 1 [(default) = { _uint32: 1 }];
-  sfixed32 corp_action_next_free_id = 2 [
+  fixed32 corp_action_next_free_id = 2 [
     (default) = { _uint32: 1 },
     (consistency) = {
       type: STRICTLY_POSITIVE,

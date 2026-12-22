@@ -163,8 +163,7 @@ message Fund {
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.
-  // Elements are ordered from most to least recent.
-  repeated Header header = 4 [(consistency) = { type: OVERLAID }];
+  repeated Header header = 4 [(semantics) = { type: SNAPSHOTS }];
   repeated FundReport reports = 5;
 }
 
@@ -229,8 +228,7 @@ message Index {
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.
-  // Elements are ordered from most to least recent.
-  repeated Header header = 3 [(consistency) = { type: OVERLAID }];
+  repeated Header header = 3 [(semantics) = { type: SNAPSHOTS }];
 
   // Some data here may be hard to obtain given that index weights can be proprietary information.
   repeated IndexReport reports = 4;

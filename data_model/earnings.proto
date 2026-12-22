@@ -24,7 +24,6 @@ message EarningHeader {
 
 message IncomeStatement {
   Value revenue = 1;
-  // Not reported by companies presenting expenses by nature instead of by function.
   Value gross_profit = 2;
   // Operating expenses.
   Value opex = 3;
@@ -64,34 +63,20 @@ message BalanceSheet {
   // Common shares only, counted in base shares (see `Security.shares_equivalent`).
   Value outstanding_shares = 10;
   Value total_assets = 11;
-  // Remaining Performance Obligations: contracted revenue not yet recognized.
-  // Disclosed in the notes (ASC 606, IFRS 15), it is mostly off balance sheet.
+  // Remaining Performance Obligations.
   Value rpo = 12;
 }
 
 message CashFlowStatement {
-  // Operating cash flow (OCF): the cash a company brings in from its day-to-day business
-  // operations. Definitions vary by accounting standard but are roughly similar to:
-  // ocf = Net income + non-cash expenses - delta non-cash assets + delta non-cash working capital
-  // Note: under GAAP since we use net income, some financing cash flows (like interest) ARE in the
-  // OCF.
-  // Where:
-  // * non-cash expenses: depreciation, amortization...
-  // * non-cash working capital: accounts receivable, inventory, -accounts payable...
+  // Operating cash flow.
   Value ocf = 1;
   // Capital expenditures.
   Value capex = 2;
-  // Free Cash Flow (FCF): the cash cushion available for discretionary moves like
-  // paying dividends, buying back shares, paying down debt...
-  // fcf = operating cash flow - capital expenditures
+  // Free cash flow.
   Value fcf = 3;
-  // Cash flow from investing details the cash transactions from investment activities, not included
-  // in the OCF. This includes CapEx, buy/selling marketable securities, acquiring/divesting M&A...
+  // Cash flow from investing activities.
   Value cf_investing = 4;
-  // Cash flow from financing activities details the cash transactions a company engages in to fund
-  // its operations by acquiring financial resources or modifying capital structure, excluding
-  // operating and investment cash flows. This includes cash flows from long term debt, dividend
-  // distributions, stock offerings...
+  // Cash flow from financing activities.
   Value cf_financing = 5;
   // Cash paid to repurchase the company's own shares, see `CorpAction.Buyback`.
   Value buybacks = 6;
@@ -158,17 +143,14 @@ message Earnings {
 
   // Heavy industries and other companies working on long term contracts.
   message Industrials_CapitalGoods {
-    // KPI: value of the orders received but not yet fulfilled.
+    // KPI.
     Value backlog = 1;
-    // KPI: value of the new orders received during the period.
+    // KPI.
     Value order_intake = 2;
   }
   message Financials_Banks {
-    // Interest earned on loans and securities minus interest paid on deposits and debt.
     Value net_interest_income = 1;
-    // Fees, commissions, trading and all other revenue that is not interest.
     Value non_interest_revenue = 2;
-    // Expense booked for expected credit losses (CECL under US GAAP, IFRS 9 under IFRS).
     Value credit_loss_provisions = 3;
     Value total_loans = 4;
     Value total_deposits = 5;
@@ -178,11 +160,9 @@ message Earnings {
   message Financials_Insurance {
     // KPI under IFRS.
     Value gross_written_premiums = 1;
-    // KPI: (claims + expenses) / earned premiums.
+    // KPI.
     Value combined_ratio = 2;
-    // Size of the portfolio where the float is invested.
     Value total_investments = 3;
-    // Interests, dividends and rents earned on `total_investments`.
     Value net_investment_income = 4;
     // Attributable to the shareholders, excludes minority interests.
     Value total_equity = 5;
