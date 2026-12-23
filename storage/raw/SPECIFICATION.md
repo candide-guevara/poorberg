@@ -23,8 +23,9 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 
 * Maps blob ids to file offsets. The memory layout is the file layout, and it changes with the
   tree's size (from the overflow page alone up to 4 levels).
-* Blob ids are assigned in ascending order, possibly with gaps, and never re-used. A removed id
-  reads as not found.
+* Blob ids are assigned in ascending order, possibly with gaps, and never assigned twice.
+* **Invariant: ids are never removed, only their values.** An id without a value reads as not found,
+  still counts towards the maximum size of the tree, and can be given a value again.
 * Changes are all-or-nothing, and reads never write.
 * A tree is validated when it is opened. Corruption found later is undefined behavior.
 
@@ -35,11 +36,12 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
   invalidate pointers.
 * Table changes are all-or-nothing. The space of deleted trees and blobs is only reclaimed by
   compaction.
+* A key can be allocated before its blob exists, the blob is then set by an update.
 * Updating a blob never leaves its id pointing to cleared space, even if interrupted.
 
 ## Compaction (`compaction.h`)
 
 * Rewrites the file without its unused space, then atomically replaces the original. On error the
   original is untouched.
-* Keeps tree ids, names and blob ids. Tree nodes are packed together ahead of the blobs, since the
-  storage is read heavy.
+* Keeps tree ids, names and blob ids, even those without a blob. Tree nodes are packed together ahead
+  of the blobs, since the storage is read heavy.

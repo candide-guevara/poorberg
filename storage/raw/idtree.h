@@ -81,8 +81,7 @@ class IdTreeStorage {
 // of `MmapHandle`.
 //
 // Invariant: entries are packed in ascending id order, every node is full except the last one.
-// Removed ids keep their slot with a zero value, except in the overflow page where the entry is
-// removed completely (the following entries are shifted) so its slot can be re-used.
+// Ids are never removed: a zero value means that the id exists but has no value.
 //
 // What do all this complexity buys us?
 // * Memory and file layout are equal.
@@ -104,7 +103,7 @@ class IdTreeReaderTemplate {
   static constexpr size_t kBlockEntries = kNodeEntries * (kNodeEntries + 1);
   static constexpr size_t kBlockLen = sizeof(uint32_t) * (kNodeEntries + 2 * kBlockEntries);
   static constexpr size_t kMaxLevels = 4;
-  // Maximum number of slots, removed ids included (except those removed from the overflow page).
+  // Maximum number of ids ever added, including those without a value.
   static constexpr size_t kMaxEntries = kBlockEntries * kBlockEntries + kOverflowEntries;
   // Allignment of blocks and overflow pages (cache line).
   static constexpr size_t kBlockAlign = 64;
@@ -117,7 +116,7 @@ class IdTreeReaderTemplate {
   static absl::StatusOr<IdTreeReaderTemplate> Create(IdTreeMetadata& meta, IdTreeStorage& storage);
 
   // Generate code optmized for the number of levels of the tree.
-  // Returns zero if the key was not found (or was removed).
+  // Returns zero if the key was not found or has no value.
   // Nodes are accessed without bound checks: corrupted pointers inside the tree are undefined
   // behavior.
   uint32_t Get(uint32_t id) const;
@@ -126,7 +125,7 @@ class IdTreeReaderTemplate {
       absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<const uint32_t> val)>;
   // Scan the table in ascending order and call `scanner` with contiguous chunks of ids and values.
   // If `scanner` returns false then stop the scan.
-  // `scanner` must ignore any id where corresponding value is zero.
+  // Ids without a value are passed with a zero.
   void Scan(Scanner scanner) const;
 
   // A self contained copy of an IdTree, it can be written anywhere in a file.
@@ -155,9 +154,9 @@ class IdTreeReaderTemplate {
   };
   // Creates a copy of this IdTree where all chunks are stored contiguously.
   // Empties the overflow page into the tree if it is not empty.
-  // Skips the IDs which have been removed (aka their value is 0).
+  // Keeps the ids without a value.
   //
-  // The copy uses the smallest layout that can hold the remaining entries (the overflow page alone
+  // The copy uses the smallest layout that can hold the entries (the overflow page alone
   // if they fit in it). The overflow page is only used if the entries exceed the 4 level capacity.
   // `next_id` is preserved so ids are never re-used.
   absl::StatusOr<PositionIndependentIdTree> Compact() const;
@@ -201,18 +200,16 @@ class IdTreeTemplate : public IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_
   absl::StatusOr<uint32_t> Add(uint32_t val);
   // Same as `Add` with a caller chosen `key`: the ids between `next_id` and `key` are skipped for
   // good (`Add` continues after `key`).
+  // `val` can be zero to add a key without a value, use `Update` to set it later.
   // Returns INVALID_ARGUMENT if `key` is below `next_id` (keys are inserted in increasing order)
   // or is `UINT32_MAX` (`next_id` must fit after it).
   absl::Status AddWithKey(uint32_t key, uint32_t val);
 
-  // Returns NOT_FOUND if the id was not there (or was removed).
-  // Otherwise overwrite the value corresponding to `id` with new_val.
-  // PREREQUISITE: new_val > 0 (INVALID_ARGUMENT otherwise), use `Remove` instead.
+  // Returns NOT_FOUND if the id was never added.
+  // Otherwise overwrite the value corresponding to `id` with new_val, either of them can be zero.
   absl::Status Update(uint32_t id, uint32_t new_val);
-  // Returns NOT_FOUND if the id was not there (or was removed).
-  // If the id is in the overflow page the entries after it are shifted,
-  // which invalidates pointers to them (eg. spans from a `Scan`).
-  absl::Status Remove(uint32_t id);
+  // Same as `Update` with a zero: the id stays in the tree and can be given a value again.
+  absl::Status RemoveValue(uint32_t id) { return Update(id, 0); }
 };
 
 // Only these combinations are allowed.

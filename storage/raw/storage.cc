@@ -108,14 +108,9 @@ absl::StatusOr<uint32_t> RawStorage::InsertBlob(const IdTreeReader& tree, const 
   return id;
 }
 
-absl::Status RawStorage::InsertBlob(const IdTreeReader& tree, uint32_t key, const char* buf,
-                                    size_t len) {
-  if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
-  ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
+absl::Status RawStorage::AllocateKey(const IdTreeReader& tree, uint32_t key) {
   IdTreeReader writable = tree;
-  const absl::Status added = IdTree::From(writable).AddWithKey(key, offset);
-  if (!added.ok()) ClearFailedWrite(offset, len);
-  return added;
+  return IdTree::From(writable).AddWithKey(key, 0);
 }
 
 void RawStorage::ClearFailedWrite(uint32_t offset, size_t len) {
@@ -180,7 +175,6 @@ absl::Status UnsafeRawStorage::UpdateBlob(const IdTreeReader& tree, uint32_t key
                                           size_t len, size_t old_len) {
   if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
   const uint32_t old_offset = tree.Get(key);
-  if (old_offset == 0) return absl::NotFoundError(absl::StrCat("id ", key, " not found"));
   ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
   IdTreeReader writable = tree;
   const absl::Status updated = IdTree::From(writable).Update(key, offset);
@@ -188,6 +182,7 @@ absl::Status UnsafeRawStorage::UpdateBlob(const IdTreeReader& tree, uint32_t key
     ClearFailedWrite(offset, len);
     return updated;
   }
+  if (old_offset == 0) return absl::OkStatus();
   const absl::Status cleared = handle_.UnsafeClear(old_offset, old_len);
   LOG_IF(ERROR, !cleared.ok()) << "cannot clear the old blob of id " << key << ": " << cleared;
   return absl::OkStatus();

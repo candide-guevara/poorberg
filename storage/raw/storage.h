@@ -51,10 +51,10 @@ class RawStorage {
   absl::StatusOr<IdTreeReader> GetByName(absl::string_view name) const;
 
   // Up to the higher layers to understand the size of the blob starting at the returned address.
-  // Returns NOT_FOUND if the id does not exist (or was removed).
+  // Returns NOT_FOUND if the id does not exist or has no blob.
   absl::StatusOr<char*> ReadBlob(const IdTreeReader& tree, uint32_t id) const;
 
-  // Removed ids are passed with a nullptr blob.
+  // Ids without a blob are passed with a nullptr.
   using Scanner =
       absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<char* const> blob)>;
   // Scan the idtree in ascending order and call `scanner` with chunks.
@@ -67,9 +67,9 @@ class RawStorage {
   // Returns INVALID_ARGUMENT if `len` is zero.
   // If an error is returned the space written for `buf` is cleared.
   absl::StatusOr<uint32_t> InsertBlob(const IdTreeReader& tree, const char* buf, size_t len);
-  // Same as above but the blob is stored under `key`, see `IdTree::AddWithKey` for the keys
-  // accepted.
-  absl::Status InsertBlob(const IdTreeReader& tree, uint32_t key, const char* buf, size_t len);
+  // Adds `key` to `tree` without a blob, use `UnsafeRawStorage::UpdateBlob` to set it later.
+  // See `IdTree::AddWithKey` for the keys accepted.
+  absl::Status AllocateKey(const IdTreeReader& tree, uint32_t key);
 
  protected:
   // Copies the trees and their blobs to a new file.
@@ -133,9 +133,10 @@ class UnsafeRawStorage : public RawStorage {
   absl::Status DeleteIdTrees(const std::vector<std::string>& names);
 
   // Replaces the blob of `key` by `buf`, then clears the `old_len` bytes of the old blob.
+  // If `key` has no blob (see `AllocateKey`) there is nothing to clear and `old_len` is ignored.
   // The steps are ordered so that an interruption never leaves `key` pointing to a cleared blob:
   // write the new blob, point `key` to it, then clear the old one.
-  // Returns NOT_FOUND if `key` does not exist (or was removed), INVALID_ARGUMENT if `len` is zero.
+  // Returns NOT_FOUND if `key` does not exist, INVALID_ARGUMENT if `len` is zero.
   // If an error is returned the tree is unchanged and the space written for `buf` is cleared.
   // Failing to clear the old blob only leaks its space until the next compaction, it is not an
   // error.

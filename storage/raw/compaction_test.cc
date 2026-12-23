@@ -116,7 +116,7 @@ class CompactionTest : public ::testing::Test {
     }
   }
 
-  // Removes every `kRemoveEvery` id of `name` and returns the remaining ids.
+  // Removes the value of every `kRemoveEvery` id of `name` and returns the other ids.
   std::vector<uint32_t> RemoveSome(const std::string& name, uint32_t count) {
     RawStorage storage = OpenOrDie();
     MmapHandle::Scope scope = storage.WriteScope(false);
@@ -125,7 +125,7 @@ class CompactionTest : public ::testing::Test {
     std::vector<uint32_t> kept;
     for (uint32_t id = 1; id <= count; ++id) {
       if (id % kRemoveEvery == 0) {
-        CHECK_OK(IdTree::From(*tree).Remove(id));
+        CHECK_OK(IdTree::From(*tree).RemoveValue(id));
       }
       else {
         kept.push_back(id);
@@ -181,6 +181,30 @@ TEST_F(CompactionTest, KeepsTreesAndLiveBlobs) {
   // Blob ids are never re-used.
   const std::string blob = BlobOf(kPrices, count + 1);
   EXPECT_THAT(storage.InsertBlob(prices, blob.data(), blob.size() + 1), IsOkAndHolds(count + 1));
+}
+
+TEST_F(CompactionTest, KeepsKeysWithoutBlob) {
+  Populate({kPrices}, kRemoveEvery);
+  RemoveSome(kPrices, kRemoveEvery);
+  constexpr uint32_t kKey = 2 * kRemoveEvery;
+  {
+    RawStorage storage = OpenOrDie();
+    MmapHandle::Scope scope = storage.WriteScope(false);
+    ASSERT_THAT(storage.AllocateKey(*storage.GetByName(kPrices), kKey), IsOk());
+  }
+
+  ASSERT_THAT(CompactionOrDie().Run(), IsOk());
+  RawStorage storage = OpenOrDie();
+  MmapHandle::Scope scope = storage.WriteScope(false);
+  const IdTreeReader prices = *storage.GetByName(kPrices);
+  for (uint32_t id : {kRemoveEvery, kKey}) {
+    EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound));
+    const std::string blob = BlobOf(kPrices, id);
+    ASSERT_THAT(
+        UnsafeRawStorage::From(storage).UpdateBlob(prices, id, blob.data(), blob.size() + 1, 0),
+        IsOk());
+    EXPECT_EQ(std::string(*storage.ReadBlob(prices, id)), blob);
+  }
 }
 
 TEST_F(CompactionTest, KeepsTreeIds) {

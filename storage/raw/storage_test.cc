@@ -158,7 +158,7 @@ TEST_F(StorageTest, WritesAndReadsBlobs) {
               StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
-TEST_F(StorageTest, WritesBlobsWithKeys) {
+TEST_F(StorageTest, AllocatesKeys) {
   // Leaves a gap after the first blob.
   constexpr uint32_t kKey = 10;
   {
@@ -167,29 +167,35 @@ TEST_F(StorageTest, WritesBlobsWithKeys) {
     MmapHandle::Scope scope = storage.WriteScope(false);
     const IdTreeReader prices = TreeOf(storage, kPrices);
     const uint32_t first = Write(storage, prices, kFirstBlob);
-    ASSERT_THAT(storage.InsertBlob(prices, kKey, kSecondBlob.data(), kSecondBlob.size()), IsOk());
-    EXPECT_EQ(Read(storage, prices, kKey, kSecondBlob.size()), kSecondBlob);
-    for (uint32_t id = first + 1; id < kKey; ++id) {
+    const char* const next_free = *storage.ReadBlob(prices, first) + kFirstBlob.size();
+    ASSERT_THAT(storage.AllocateKey(prices, kKey), IsOk());
+    EXPECT_THAT(storage.AllocateKey(prices, kKey), StatusIs(absl::StatusCode::kInvalidArgument));
+    for (uint32_t id = first + 1; id <= kKey; ++id) {
       EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound))
           << "id " << id;
     }
+    // Skipped keys were not allocated.
+    EXPECT_THAT(storage.UpdateBlob(prices, kKey - 1, kSecondBlob.data(), kSecondBlob.size(), 0),
+                StatusIs(absl::StatusCode::kNotFound));
 
-    // A rejected key does not leave its blob behind: the next blob takes its place.
-    const char* const next_free = *storage.ReadBlob(prices, kKey) + kSecondBlob.size();
-    EXPECT_THAT(storage.InsertBlob(prices, kKey, kFirstBlob.data(), kFirstBlob.size()),
-                StatusIs(absl::StatusCode::kInvalidArgument));
-    EXPECT_THAT(storage.InsertBlob(prices, kKey + 1, kFirstBlob.data(), 0),
-                StatusIs(absl::StatusCode::kInvalidArgument));
-    EXPECT_EQ(Write(storage, prices, kFirstBlob), kKey + 1);
-    EXPECT_EQ(*storage.ReadBlob(prices, kKey + 1), next_free);
+    // No space was used until now. There is no old blob so its length is ignored.
+    ASSERT_THAT(
+        storage.UpdateBlob(prices, kKey, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()),
+        IsOk());
+    EXPECT_EQ(*storage.ReadBlob(prices, kKey), next_free);
+    EXPECT_EQ(Read(storage, prices, first, kFirstBlob.size()), kFirstBlob);
+    ASSERT_THAT(storage.AllocateKey(prices, kKey + 1), IsOk());
   }
-  // `InsertBlob` keeps going after the largest key once reopened.
+  // The keys are persisted, `InsertBlob` keeps going after the largest one.
   RawStorage raw = OpenOrDie();
-  MmapHandle::Scope scope = raw.WriteScope(false);
-  const IdTreeReader prices = TreeOf(raw, kPrices);
-  EXPECT_EQ(Read(raw, prices, kKey, kSecondBlob.size()), kSecondBlob);
-  EXPECT_THAT(raw.InsertBlob(prices, kSecondBlob.data(), kSecondBlob.size()),
-              IsOkAndHolds(kKey + 2));
+  UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
+  MmapHandle::Scope scope = storage.WriteScope(false);
+  const IdTreeReader prices = TreeOf(storage, kPrices);
+  EXPECT_EQ(Read(storage, prices, kKey, kSecondBlob.size()), kSecondBlob);
+  EXPECT_EQ(Write(storage, prices, kSecondBlob), kKey + 2);
+  ASSERT_THAT(storage.UpdateBlob(prices, kKey + 1, kFirstBlob.data(), kFirstBlob.size(), 0),
+              IsOk());
+  EXPECT_EQ(Read(storage, prices, kKey + 1, kFirstBlob.size()), kFirstBlob);
 }
 
 TEST_F(StorageTest, UpdatesBlobs) {
@@ -333,19 +339,19 @@ TEST_F(StorageTest, TreeIdsAreStable) {
   EXPECT_EQ(recreated.next, created.next + 2);
 }
 
-TEST_F(StorageTest, ScansGrownTreeWithRemovedIds) {
+TEST_F(StorageTest, ScansGrownTreeWithRemovedValues) {
   RawStorage raw = CreateOrDie({kPrices});
   UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
   MmapHandle::Scope scope = storage.WriteScope(false);
   IdTreeReader prices = TreeOf(storage, kPrices);
-  // Enough blobs to outgrow the overflow page, so removed ids keep their slot.
+  // Enough blobs to outgrow the overflow page.
   const uint32_t count = IdTree::kOverflowEntries + IdTree::kNodeEntries;
   for (uint32_t i = 1; i <= count; ++i) {
     ASSERT_THAT(storage.InsertBlob(prices, reinterpret_cast<const char*>(&i), sizeof(i)),
                 IsOkAndHolds(i));
   }
   for (uint32_t id = kRemoveEvery; id <= count; id += kRemoveEvery) {
-    ASSERT_THAT(IdTree::From(prices).Remove(id), IsOk());
+    ASSERT_THAT(IdTree::From(prices).RemoveValue(id), IsOk());
   }
 
   uint32_t expected = 1;

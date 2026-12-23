@@ -88,15 +88,6 @@ struct Layout {
   static int ExpectedLevels(size_t entries) {
     return entries < kTo2 ? 0 : entries < kTo3 ? 2 : entries < kTo4 ? 3 : 4;
   }
-  // Number of entries in the tree (aka not in the overflow page) after adding `entries`.
-  static size_t TreeEntries(size_t entries) {
-    const int levels = ExpectedLevels(entries);
-    const size_t capacity = levels == 0   ? 0
-                            : levels == 2 ? kBlock
-                            : levels == 3 ? k3Tree
-                                          : kBlock * kBlock;
-    return std::min(entries, capacity);
-  }
 
   static size_t AlignedBlockLen() { return FakeStorage::AlignUp(T::kBlockLen, T::kBlockAlign); }
   static size_t AlignedPageLen() {
@@ -300,7 +291,6 @@ TEST_F(IdTreeTest, AddWithKeyErrorsLeaveTreeUnchanged) {
   // `next_id` must fit after the key.
   EXPECT_THAT(tree.AddWithKey(std::numeric_limits<uint32_t>::max(), 1),
               StatusIs(absl::StatusCode::kInvalidArgument));
-  EXPECT_THAT(tree.AddWithKey(kKeyGap + 1, 0), StatusIs(absl::StatusCode::kInvalidArgument));
   EXPECT_EQ(std::memcmp(&meta_, &meta_before, sizeof(meta_)), 0);
   EXPECT_EQ(tree.DebugString(), debug_before);
 }
@@ -368,7 +358,7 @@ TEST_F(IdTreeTest, UnsafeScanWritesValues) {
   for (uint32_t id = 1; id <= kMax; ++id) ASSERT_EQ(tree.Get(id), 2 * ValueOf(id));
 }
 
-TEST_F(IdTreeTest, UpdateAndRemoveAtEveryLevel) {
+TEST_F(IdTreeTest, UpdateAndRemoveValueAtEveryLevel) {
   // One size per layout, with and without entries in the overflow page.
   for (size_t entries : {L::kOvf, size_t{L::kTo2}, size_t{L::kTo3 - 1}, size_t{L::kFirstLazyChunk},
                          size_t{L::kTo4 - 1}, size_t{L::kFirstLazySubtree}, kMax}) {
@@ -377,7 +367,7 @@ TEST_F(IdTreeTest, UpdateAndRemoveAtEveryLevel) {
     Tree tree = CreateWithEntries(entries);
     for (uint32_t id = 1; id <= entries; ++id) {
       if (id % kRemoveEvery == 0) {
-        ASSERT_THAT(tree.Remove(id), IsOk());
+        ASSERT_THAT(tree.RemoveValue(id), IsOk());
       }
       else if (id % kUpdateEvery == 0) {
         ASSERT_THAT(tree.Update(id, 7 * id), IsOk());
@@ -389,49 +379,46 @@ TEST_F(IdTreeTest, UpdateAndRemoveAtEveryLevel) {
                                                          : ValueOf(id);
       ASSERT_EQ(tree.Get(id), expected) << "id " << id;
     }
-    // Removed ids are still scanned with a zero value, unless they were in the overflow page.
-    size_t removed_from_overflow = 0;
-    for (uint32_t id = L::TreeEntries(entries) + 1; id <= entries; ++id)
-      removed_from_overflow += id % kRemoveEvery == 0;
-    EXPECT_EQ(ScanAll(tree).ids.size(), entries - removed_from_overflow);
-    EXPECT_THAT(tree.Update(0, 1), StatusIs(absl::StatusCode::kNotFound));
-    EXPECT_THAT(tree.Update(entries + 1, 1), StatusIs(absl::StatusCode::kNotFound));
-    EXPECT_THAT(tree.Update(1, 0), StatusIs(absl::StatusCode::kInvalidArgument));
-    EXPECT_THAT(tree.Remove(0), StatusIs(absl::StatusCode::kNotFound));
-    EXPECT_THAT(tree.Remove(entries + 1), StatusIs(absl::StatusCode::kNotFound));
-    if (entries >= kRemoveEvery) {
-      EXPECT_THAT(tree.Remove(kRemoveEvery), StatusIs(absl::StatusCode::kNotFound));
-      EXPECT_THAT(tree.Update(kRemoveEvery, 1), StatusIs(absl::StatusCode::kNotFound));
+    // Ids without a value are still scanned.
+    EXPECT_EQ(ScanAll(tree).ids.size(), entries);
+    for (uint32_t missing : {uint32_t{0}, static_cast<uint32_t>(entries + 1)}) {
+      EXPECT_THAT(tree.Update(missing, 1), StatusIs(absl::StatusCode::kNotFound));
+      EXPECT_THAT(tree.RemoveValue(missing), StatusIs(absl::StatusCode::kNotFound));
+    }
+    // They can be given a value again.
+    for (uint32_t id = kRemoveEvery; id <= entries; id += kRemoveEvery) {
+      ASSERT_THAT(tree.RemoveValue(id), IsOk());
+      ASSERT_THAT(tree.Update(id, ValueOf(id)), IsOk());
+      ASSERT_EQ(tree.Get(id), ValueOf(id));
     }
   }
 }
 
-TEST_F(IdTreeTest, RemovedOverflowSlotIsReused) {
-  // The overflow page is full at each of these sizes, the last id is in it.
-  for (uint32_t entries : {L::kTo2 - 1, L::kTo3 - 1, L::kTo4 - 1}) {
-    SCOPED_TRACE(absl::StrCat("entries ", entries));
-    Reset();
-    Tree tree = CreateWithEntries(entries);
-    const int levels = meta_.levels;
-    ASSERT_THAT(tree.Remove(entries), IsOk());
-    EXPECT_EQ(tree.Get(entries), 0u);
-    EXPECT_THAT(tree.Update(entries, 1), StatusIs(absl::StatusCode::kNotFound));
-    EXPECT_THAT(tree.Remove(entries), StatusIs(absl::StatusCode::kNotFound));
-
-    // The next entry takes the freed slot instead of growing the tree.
-    ASSERT_THAT(tree.Add(ValueOf(entries + 1)), IsOkAndHolds(entries + 1));
-    EXPECT_EQ(meta_.levels, levels);
-    for (uint32_t id = 1; id < entries; ++id) ASSERT_EQ(tree.Get(id), ValueOf(id)) << "id " << id;
-    EXPECT_EQ(tree.Get(entries + 1), ValueOf(entries + 1));
+TEST_F(IdTreeTest, IdsWithoutValueKeepTheirSlot) {
+  // Every id is added without a value, so each size has such an id in the last used slot.
+  Tree tree = CreateOrDie();
+  for (uint32_t id = 1; id <= kMax; ++id) {
+    ASSERT_THAT(tree.AddWithKey(id, 0), IsOk());
+    ASSERT_EQ(meta_.levels, L::ExpectedLevels(id)) << "id " << id;
+    ASSERT_EQ(ScanAll(tree).ids.size(), id);
   }
+  EXPECT_THAT(tree.AddWithKey(kMax + 1, 0), StatusIs(absl::StatusCode::kResourceExhausted));
+  for (uint32_t id = 1; id <= kMax; ++id) {
+    ASSERT_EQ(tree.Get(id), 0u);
+    ASSERT_THAT(tree.Update(id, ValueOf(id)), IsOk());
+  }
+  ExpectContent(tree, kMax);
 }
 
-TEST_F(IdTreeTest, FullTreeAcceptsAddsAfterOverflowRemoval) {
-  Tree tree = CreateWithEntries(kMax);
-  ASSERT_THAT(tree.Remove(kMax), IsOk());
-  ASSERT_THAT(tree.Add(ValueOf(kMax + 1)), IsOkAndHolds(kMax + 1));
-  EXPECT_EQ(tree.Get(kMax + 1), ValueOf(kMax + 1));
+TEST_F(IdTreeTest, AddAfterRemovingTheLastValue) {
+  Tree tree = CreateOrDie();
+  for (uint32_t id = 1; id <= kMax; ++id) {
+    ASSERT_THAT(tree.Add(ValueOf(id)), IsOkAndHolds(id));
+    ASSERT_THAT(tree.RemoveValue(id), IsOk());
+  }
   EXPECT_THAT(tree.Add(1), StatusIs(absl::StatusCode::kResourceExhausted));
+  for (uint32_t id = 1; id <= kMax; ++id) ASSERT_THAT(tree.Update(id, ValueOf(id)), IsOk());
+  ExpectContent(tree, kMax);
 }
 
 TEST_F(IdTreeTest, RunsOutOfIds) {
@@ -507,7 +494,7 @@ TEST_F(IdTreeTest, DebugString) {
   static_assert(Tree::kNodeEntries == 3 && Tree::kOverflowEntries == 1,
                 "the golden output below assumes this configuration");
   Tree tree = CreateWithEntries(5);
-  ASSERT_THAT(tree.Remove(2), IsOk());
+  ASSERT_THAT(tree.RemoveValue(2), IsOk());
   EXPECT_EQ(tree.DebugString(), absl::StrCat("IdTree id=7 levels=2 next_id=6\n"
                                              "  block@",
                                              meta_.node_ptr,
@@ -533,11 +520,11 @@ IdTreeMetadata Place(FakeStorage& storage, const typename T::PositionIndependent
   return dest;
 }
 
-// Removes every `kRemoveEvery` id, returns the number of remaining entries.
+// Removes the value of every `kRemoveEvery` id.
 template <typename T>
-size_t RemoveSome(T& tree, size_t entries) {
-  for (uint32_t id = kRemoveEvery; id <= entries; id += kRemoveEvery) CHECK_OK(tree.Remove(id));
-  return entries - entries / kRemoveEvery;
+void RemoveSome(T& tree, size_t entries) {
+  for (uint32_t id = kRemoveEvery; id <= entries; id += kRemoveEvery)
+    CHECK_OK(tree.RemoveValue(id));
 }
 
 TEST_F(IdTreeTest, CompactAtEverySize) {
@@ -545,33 +532,34 @@ TEST_F(IdTreeTest, CompactAtEverySize) {
     SCOPED_TRACE(absl::StrCat("entries ", entries));
     Reset();
     Tree tree = CreateWithEntries(entries);
-    const size_t live = RemoveSome(tree, entries);
+    RemoveSome(tree, entries);
 
     absl::StatusOr<Tree::PositionIndependentIdTree> pit = tree.Compact();
     ASSERT_THAT(pit, IsOk());
-    EXPECT_EQ(pit->buffer.size(), L::CompactedLen(live));
-    EXPECT_EQ(pit->rewrite_table.size(), L::CompactedLowerBlocks(live));
+    EXPECT_EQ(pit->buffer.size(), L::CompactedLen(entries));
+    EXPECT_EQ(pit->rewrite_table.size(), L::CompactedLowerBlocks(entries));
 
     IdTreeMetadata dest = Place<Tree>(storage_, *pit);
     EXPECT_EQ(dest.id, kDestId);
-    EXPECT_EQ(dest.levels, L::CompactedLevels(live));
+    EXPECT_EQ(dest.levels, L::CompactedLevels(entries));
     EXPECT_EQ(dest.next_id, meta_.next_id);
     absl::StatusOr<Tree> copy = CreateTree<Tree>(dest, storage_);
     ASSERT_THAT(copy, IsOk());
     for (uint32_t id = 0; id <= entries + 1; ++id)
       ASSERT_EQ(copy->Get(id), tree.Get(id)) << "id " << id;
 
-    // Only the remaining entries are kept.
-    Scanned scanned = ScanAll(*copy);
-    ASSERT_EQ(scanned.ids.size(), live);
-    for (size_t i = 0; i < live; ++i) ASSERT_EQ(scanned.vals[i], ValueOf(scanned.ids[i]));
+    // The ids without a value are kept.
+    const Scanned scanned = ScanAll(*copy);
+    const Scanned original = ScanAll(tree);
+    EXPECT_EQ(scanned.ids, original.ids);
+    EXPECT_EQ(scanned.vals, original.vals);
 
     // The copy keeps growing until it holds `kMax` entries.
-    for (uint32_t id = entries + 1; id <= entries + kMax - live; ++id) {
+    for (uint32_t id = entries + 1; id <= kMax; ++id) {
       ASSERT_THAT(copy->Add(ValueOf(id)), IsOkAndHolds(id));
     }
     EXPECT_THAT(copy->Add(1), StatusIs(absl::StatusCode::kResourceExhausted));
-    for (uint32_t id = 1; id <= entries + kMax - live; ++id) {
+    for (uint32_t id = 1; id <= kMax; ++id) {
       const uint32_t expected = id <= entries && id % kRemoveEvery == 0 ? 0 : ValueOf(id);
       ASSERT_EQ(copy->Get(id), expected) << "id " << id;
     }
@@ -650,60 +638,17 @@ TEST(IdTreeFullSizeTest, Compact) {
   ASSERT_THAT(tree, IsOk());
   const size_t entries = FullL::kFirstLazySubtree;
   for (uint32_t id = 1; id <= entries; ++id) ASSERT_THAT(tree->Add(ValueOf(id)), IsOk());
-  const size_t live = RemoveSome(*tree, entries);
+  RemoveSome(*tree, entries);
 
   absl::StatusOr<IdTree::PositionIndependentIdTree> pit = tree->Compact();
   ASSERT_THAT(pit, IsOk());
-  EXPECT_EQ(pit->buffer.size(), FullL::CompactedLen(live));
+  EXPECT_EQ(pit->buffer.size(), FullL::CompactedLen(entries));
   IdTreeMetadata dest = Place<IdTree>(storage, *pit);
-  EXPECT_EQ(dest.levels, FullL::CompactedLevels(live));
+  EXPECT_EQ(dest.levels, FullL::CompactedLevels(entries));
   absl::StatusOr<IdTree> copy = CreateTree<IdTree>(dest, storage);
   ASSERT_THAT(copy, IsOk());
   for (uint32_t id = 0; id <= entries + 1; ++id)
     ASSERT_EQ(copy->Get(id), tree->Get(id)) << "id " << id;
-}
-
-TEST(IdTreeFullSizeTest, RemoveFromOverflowShiftsEntries) {
-  using FullL = Layout<IdTree>;
-  FakeStorage storage(FullL::StorageLen());
-  IdTreeMetadata meta = NewMetadata();
-  absl::StatusOr<IdTree> tree = CreateTree<IdTree>(meta, storage);
-  ASSERT_THAT(tree, IsOk());
-  // A full overflow page, no tree yet.
-  const uint32_t entries = FullL::kTo2 - 1;
-  for (uint32_t id = 1; id <= entries; ++id) ASSERT_THAT(tree->Add(ValueOf(id)), IsOk());
-
-  // First, middle and last entries.
-  const std::vector<uint32_t> removed = {1, entries / 2, entries};
-  for (uint32_t id : removed) ASSERT_THAT(tree->Remove(id), IsOk());
-  auto is_removed = [&](uint32_t id) {
-    return std::find(removed.begin(), removed.end(), id) != removed.end();
-  };
-  for (uint32_t id = 1; id <= entries; ++id)
-    ASSERT_EQ(tree->Get(id), is_removed(id) ? 0 : ValueOf(id)) << id;
-
-  std::vector<uint32_t> scanned;
-  tree->Scan([&](std::span<const uint32_t> ids, std::span<const uint32_t> vals) {
-    for (size_t i = 0; i < ids.size(); ++i) {
-      EXPECT_EQ(vals[i], ValueOf(ids[i]));
-      scanned.push_back(ids[i]);
-    }
-    return true;
-  });
-  ASSERT_EQ(scanned.size(), entries - removed.size());
-  EXPECT_TRUE(std::is_sorted(scanned.begin(), scanned.end()));
-
-  // The freed slots are re-used before growing to 2 levels.
-  const uint32_t last_in_overflow = entries + removed.size();
-  for (uint32_t id = entries + 1; id <= last_in_overflow; ++id) {
-    ASSERT_THAT(tree->Add(ValueOf(id)), IsOkAndHolds(id));
-    ASSERT_EQ(meta.levels, 0);
-  }
-  ASSERT_THAT(tree->Add(ValueOf(last_in_overflow + 1)), IsOk());
-  EXPECT_EQ(meta.levels, 2);
-  for (uint32_t id = 1; id <= last_in_overflow + 1; ++id) {
-    ASSERT_EQ(tree->Get(id), is_removed(id) ? 0 : ValueOf(id)) << id;
-  }
 }
 
 // Overflow lookups bisect cache lines (only with the full-size configuration, see the `IdTree`
@@ -726,14 +671,11 @@ TEST(IdTreeFullSizeTest, GetInOverflowPage) {
   ASSERT_EQ(meta.levels, 0);
   EXPECT_EQ(tree->Get(0), 0u);
 
-  // Removing the first id of every line shifts the following ones across line boundaries.
-  auto is_removed = [&](uint32_t id) { return (id - 1) % kLineKeys == 0; };
+  // The first id of every line stays searchable without a value.
   for (uint32_t id = 1; id <= IdTree::kOverflowEntries; id += kLineKeys)
-    ASSERT_THAT(tree->Remove(id), IsOk());
-  for (uint32_t id = 1; id <= IdTree::kOverflowEntries + 1; ++id) {
-    ASSERT_EQ(tree->Get(id), is_removed(id) || id > IdTree::kOverflowEntries ? 0 : ValueOf(id))
-        << id;
-  }
+    ASSERT_THAT(tree->RemoveValue(id), IsOk());
+  for (uint32_t id = 1; id <= IdTree::kOverflowEntries; ++id)
+    ASSERT_EQ(tree->Get(id), (id - 1) % kLineKeys == 0 ? 0 : ValueOf(id)) << id;
 }
 
 TEST(IdTreeFullSizeTest, FillsToMaxEntries) {

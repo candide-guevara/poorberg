@@ -30,7 +30,7 @@ class BlobLen {
 // Note: even if the goal is to reduce the file size, some blobs like `MemoryIdTreeTable` will
 // still have some slack because they cannot be resized without rewriting the whole file.
 //
-// Tree ids, names and blob ids are preserved, removed blob ids are dropped.
+// Tree ids, names and blob ids are preserved, including the ids without a blob.
 // Blobs referenced several times are copied once.
 class Compaction {
  public:
