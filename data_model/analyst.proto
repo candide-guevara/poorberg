@@ -89,12 +89,16 @@ message AnalystForecast {
     int32 period_start = 1 [(semantics) = { type: EPOCH_DAYS }];
     int32 period_end = 2 [(semantics) = { type: EPOCH_DAYS }];
     // Structure of arrays.
-    // Ordered by most recent forecast date.
-    repeated AnalystForecastHeader header = 3;
+    repeated AnalystForecastHeader header = 3 [(consistency) = {
+      type: MOST_RECENT_FIRST,
+      order_by: "forecasted_at",
+    }];
     repeated AnalystEstimate estimate = 4;
   }
-  // From most to least recent year.
-  repeated PerYear years = 2;
+  repeated PerYear years = 2 [(consistency) = {
+    type: MOST_RECENT_FIRST,
+    order_by: "period_end",
+  }];
   uint32 target_price_id = 3 [(db_meta) = {
     type: FOREIGN_KEY,
     foreign_table: "TargetPrice",

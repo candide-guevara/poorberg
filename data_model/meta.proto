@@ -32,9 +32,15 @@ message Consistency {
     // A constraint too advanced to be expressed by the other types (ex: it depends on other
     // fields). Refer to the field comment to know exactly how to enforce it.
     ADV_CONSTRAINT = 3;
+    // Applies to repeated fields: elements are sorted by the date in `order_by`, ties are allowed.
+    MOST_RECENT_FIRST = 4;
+    OLDEST_FIRST = 5;
   }
   Type type = 1;
   uint32 len = 2;
+  // The path of the field holding the date to sort by, inside an element (ex: "header.period_end").
+  // Keep empty if the elements themselves are dates.
+  string order_by = 3;
 }
 
 // Added semantics to a field.
@@ -49,7 +55,6 @@ message SemanticsTag {
     // Timestamp in epoch seconds.
     EPOCH_TS = 2;
     // Applies to repeated fields: the history of a group of values that change over time.
-    // Elements are ordered from most to least recent.
     // Each element is a full snapshot: an unset field means no value.
     SNAPSHOTS = 3;
   }

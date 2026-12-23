@@ -120,8 +120,10 @@ message FundComponentBreakdown {
     // Between [0,1], same length as `security_ids`.
     repeated float weights = 3;
   }
-  // Ordered from most to least recent.
-  repeated Report reports = 2;
+  repeated Report reports = 2 [(consistency) = {
+    type: MOST_RECENT_FIRST,
+    order_by: "date",
+  }];
 }
 
 message FundReport {
@@ -163,8 +165,17 @@ message Fund {
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.
-  repeated Header header = 4 [(semantics) = { type: SNAPSHOTS }];
-  repeated FundReport reports = 5;
+  repeated Header header = 4 [
+    (semantics) = { type: SNAPSHOTS },
+    (consistency) = {
+      type: MOST_RECENT_FIRST,
+      order_by: "date",
+    }
+  ];
+  repeated FundReport reports = 5 [(consistency) = {
+    type: MOST_RECENT_FIRST,
+    order_by: "date",
+  }];
 }
 
 message IndexReport {
@@ -228,8 +239,17 @@ message Index {
   }
   // Although these fields are pretty stable, they can change over time.
   // In such case, this will contain more than 1 element.
-  repeated Header header = 3 [(semantics) = { type: SNAPSHOTS }];
+  repeated Header header = 3 [
+    (semantics) = { type: SNAPSHOTS },
+    (consistency) = {
+      type: MOST_RECENT_FIRST,
+      order_by: "date",
+    }
+  ];
 
   // Some data here may be hard to obtain given that index weights can be proprietary information.
-  repeated IndexReport reports = 4;
+  repeated IndexReport reports = 4 [(consistency) = {
+    type: MOST_RECENT_FIRST,
+    order_by: "date",
+  }];
 }

@@ -177,7 +177,9 @@ message Earnings {
     Financials_Banks financials_banks = 7;
     Financials_Insurance financials_insurance = 8;
   }
-  // Ordered by decreasing report end date.
-  // Second sorting key is the period type, longest first (ex: `FULL_YEAR` before `QUARTER`).
-  repeated Report reports = 2;
+  // For the same end date, the longest period comes first (ex: `FULL_YEAR` before `QUARTER`).
+  repeated Report reports = 2 [(consistency) = {
+    type: MOST_RECENT_FIRST,
+    order_by: "header.period_end",
+  }];
 }

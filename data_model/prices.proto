@@ -79,7 +79,10 @@ message TargetPrice {
       type: FOREIGN_KEY,
       foreign_table: "Ticker",
     }];
-    repeated Point s = 3;
+    repeated Point s = 3 [(consistency) = {
+      type: MOST_RECENT_FIRST,
+      order_by: "forecasted_at",
+    }];
   }
   repeated PerAnalyst analysts = 2;
 }
@@ -106,7 +109,8 @@ message AvgExchangeRate {
     // The end time is the start of the next element, or one month later for the last element.
     // Only closed months are stored: a month is added once it is over.
     // Always lands on the WMR Closing Spot Rate time.
-    repeated sfixed64 from_ts = 2 [(semantics) = { type: EPOCH_TS }];
+    repeated sfixed64 from_ts = 2
+        [(semantics) = { type: EPOCH_TS }, (consistency) = { type: OLDEST_FIRST }];
     repeated float rates = 3;
     // Standard deviation of the daily rates within the month, divided by the average in `rates`.
     repeated float stddevs = 4;

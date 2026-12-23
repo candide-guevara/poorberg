@@ -316,6 +316,8 @@ message CorpAction {
     }
     State state = 15;
   }
-  // Ordered by most recent dates first.
-  repeated Event events = 2;
+  repeated Event events = 2 [(consistency) = {
+    type: MOST_RECENT_FIRST,
+    order_by: "date",
+  }];
 }

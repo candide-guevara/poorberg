@@ -295,7 +295,13 @@ message Company {
   }
   // Corp actions will change a company details, we store them in an array
   // to keep the history if needed.
-  repeated Details details = 2 [(semantics) = { type: SNAPSHOTS }];
+  repeated Details details = 2 [
+    (semantics) = { type: SNAPSHOTS },
+    (consistency) = {
+      type: MOST_RECENT_FIRST,
+      order_by: "since",
+    }
+  ];
   // The first code should correspond to the main company activity.
   // Each code must be the `Level.code` of a node in the GICS `IndustryClassification` row.
   repeated uint32 gics_codes = 3 [(db_meta) = { type: ADV_FOREIGN_KEY }];
@@ -393,5 +399,11 @@ message Ticker {
     int32 since = 4 [(semantics) = { type: EPOCH_DAYS }];
   }
   // Tickers can be recycled for a new company.
-  repeated Details details = 4 [(semantics) = { type: SNAPSHOTS }];
+  repeated Details details = 4 [
+    (semantics) = { type: SNAPSHOTS },
+    (consistency) = {
+      type: MOST_RECENT_FIRST,
+      order_by: "since",
+    }
+  ];
 }
