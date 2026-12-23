@@ -113,6 +113,11 @@ absl::Status RawStorage::AllocateKey(const IdTreeReader& tree, uint32_t key) {
   return IdTree::From(writable).AddWithKey(key, 0);
 }
 
+absl::StatusOr<uint32_t> RawStorage::AllocateKey(const IdTreeReader& tree) {
+  IdTreeReader writable = tree;
+  return IdTree::From(writable).Add(0);
+}
+
 void RawStorage::ClearFailedWrite(uint32_t offset, size_t len) {
   const absl::Status cleared = handle_.UnsafeClear(offset, len);
   LOG_IF(ERROR, !cleared.ok()) << "cannot clear the blob of a failed write: " << cleared;

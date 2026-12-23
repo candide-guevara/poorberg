@@ -202,6 +202,28 @@ TEST_F(StorageTest, AllocatesKeys) {
   EXPECT_EQ(Read(storage, prices, kKey + 1, kFirstBlob.size()), kFirstBlob);
 }
 
+TEST_F(StorageTest, AllocatesNextKey) {
+  RawStorage raw = CreateOrDie({kPrices});
+  UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);
+  MmapHandle::Scope scope = storage.WriteScope(false);
+  const IdTreeReader prices = TreeOf(storage, kPrices);
+  const uint32_t first = Write(storage, prices, kFirstBlob);
+  ASSERT_THAT(storage.AllocateKey(prices), IsOkAndHolds(first + 1));
+  ASSERT_THAT(storage.AllocateKey(prices), IsOkAndHolds(first + 2));
+  EXPECT_EQ(storage.ReadBlob(prices, first + 1), nullptr);
+  EXPECT_EQ(Write(storage, prices, kFirstBlob), first + 3);
+
+  ASSERT_THAT(storage.UpdateBlob(prices, first + 1, kSecondBlob.data(), kSecondBlob.size(), 0),
+              IsOk());
+  EXPECT_EQ(Read(storage, prices, first + 1, kSecondBlob.size()), kSecondBlob);
+  EXPECT_EQ(storage.ReadBlob(prices, first + 2), nullptr);
+
+  // Continues after a caller chosen key.
+  constexpr uint32_t kKey = 10;
+  ASSERT_THAT(storage.AllocateKey(prices, kKey), IsOk());
+  EXPECT_THAT(storage.AllocateKey(prices), IsOkAndHolds(kKey + 1));
+}
+
 TEST_F(StorageTest, UpdatesBlobs) {
   RawStorage raw = CreateOrDie({kPrices});
   UnsafeRawStorage& storage = UnsafeRawStorage::From(raw);

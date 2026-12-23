@@ -148,7 +148,6 @@ class Ops {
   }
 
   absl::StatusOr<uint32_t> Add(uint32_t val) {
-    if (val == 0) return absl::InvalidArgumentError("idtree values must be strictly positive");
     const uint32_t id = m_.next_id;
     // `AddWithKey` can skip ids, so they can outgrow `kMaxEntries`.
     if (id == kNoMoreIds)

@@ -72,6 +72,9 @@ class RawStorage {
   // Idempotent: does nothing if `key` was already added, its blob (if any) is left untouched.
   // See `IdTree::AddWithKey` for the new keys accepted.
   absl::Status AllocateKey(const IdTreeReader& tree, uint32_t key);
+  // Same but adds the next available key and returns it, so each call allocates a new one.
+  // See `IdTree::Add` for the errors.
+  absl::StatusOr<uint32_t> AllocateKey(const IdTreeReader& tree);
 
  protected:
   // Copies the trees and their blobs to a new file.

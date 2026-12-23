@@ -232,10 +232,13 @@ TEST_F(IdTreeTest, AddThroughAllLevels) {
   ExpectContent(tree, kMax);
 }
 
-TEST_F(IdTreeTest, AddZeroIsInvalid) {
+TEST_F(IdTreeTest, AddWithoutValue) {
   Tree tree = CreateOrDie();
-  EXPECT_THAT(tree.Add(0), StatusIs(absl::StatusCode::kInvalidArgument));
-  EXPECT_EQ(meta_.next_id, 1u);
+  ASSERT_THAT(tree.Add(0), IsOkAndHolds(1u));
+  EXPECT_EQ(tree.Get(1), std::optional(0u));
+  ASSERT_THAT(tree.Add(ValueOf(2)), IsOkAndHolds(2u));
+  ASSERT_THAT(tree.Update(1, ValueOf(1)), IsOk());
+  ExpectContent(tree, 2);
 }
 
 // `AddWithKey` tests give the i-th entry the key `KeyOf(i)`, leaving gaps between the keys.

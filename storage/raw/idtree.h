@@ -195,13 +195,12 @@ class IdTreeTemplate : public IdTreeReaderTemplate<NODE_ENTRIES_T, OVERFLOW_LEN_
   // TIP: we ALWAYS add ids monotonically increasing, this means that to optimize space
   //      utilization splits must be chosen wisely.
   //
-  // PREREQUISITE: val > 0 (INVALID_ARGUMENT otherwise).
+  // `val` can be zero to add an id without a value, use `Update` to set it later.
   // Returns RESOURCE_EXHAUSTED if the tree holds `kMaxEntries` or if there are no more ids.
   // If an error is returned the tree is unchanged.
   absl::StatusOr<uint32_t> Add(uint32_t val);
   // Same as `Add` with a caller chosen `key`: the ids between `next_id` and `key` are skipped for
   // good (`Add` continues after `key`).
-  // `val` can be zero to add a key without a value, use `Update` to set it later.
   // Returns INVALID_ARGUMENT if `key` is below `next_id` (keys are inserted in increasing order)
   // or is `UINT32_MAX` (`next_id` must fit after it).
   absl::Status AddWithKey(uint32_t key, uint32_t val);
