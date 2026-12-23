@@ -82,7 +82,7 @@ absl::StatusOr<IdTreeReader> RawStorage::GetByName(absl::string_view name) const
 }
 
 absl::StatusOr<char*> RawStorage::ReadBlob(const IdTreeReader& tree, uint32_t id) const {
-  const uint32_t offset = tree.Get(id);
+  const uint32_t offset = tree.Get(id).value_or(0);
   if (offset == 0) return absl::NotFoundError(absl::StrCat("id ", id, " not found"));
   return handle_.OffsetToAddr(offset);
 }
@@ -109,7 +109,7 @@ absl::StatusOr<uint32_t> RawStorage::InsertBlob(const IdTreeReader& tree, const 
 }
 
 absl::Status RawStorage::AllocateKey(const IdTreeReader& tree, uint32_t key) {
-  if (tree.Contains(key)) return absl::OkStatus();
+  if (tree.Get(key).has_value()) return absl::OkStatus();
   IdTreeReader writable = tree;
   return IdTree::From(writable).AddWithKey(key, 0);
 }
@@ -175,7 +175,8 @@ absl::Status UnsafeRawStorage::DeleteIdTrees(const std::vector<std::string>& nam
 absl::Status UnsafeRawStorage::UpdateBlob(const IdTreeReader& tree, uint32_t key, const char* buf,
                                           size_t len, size_t old_len) {
   if (len == 0) return absl::InvalidArgumentError("blobs cannot be empty");
-  const uint32_t old_offset = tree.Get(key);
+  const std::optional<uint32_t> old_offset = tree.Get(key);
+  if (!old_offset.has_value()) return absl::NotFoundError(absl::StrCat("id ", key, " not found"));
   ABSL_ASSIGN_OR_RETURN(const uint32_t offset, handle_.SafeWrite(buf, len, 0));
   IdTreeReader writable = tree;
   const absl::Status updated = IdTree::From(writable).Update(key, offset);
@@ -183,8 +184,8 @@ absl::Status UnsafeRawStorage::UpdateBlob(const IdTreeReader& tree, uint32_t key
     ClearFailedWrite(offset, len);
     return updated;
   }
-  if (old_offset == 0) return absl::OkStatus();
-  const absl::Status cleared = handle_.UnsafeClear(old_offset, old_len);
+  if (*old_offset == 0) return absl::OkStatus();
+  const absl::Status cleared = handle_.UnsafeClear(*old_offset, old_len);
   LOG_IF(ERROR, !cleared.ok()) << "cannot clear the old blob of id " << key << ": " << cleared;
   return absl::OkStatus();
 }

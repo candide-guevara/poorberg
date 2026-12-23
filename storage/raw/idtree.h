@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -116,12 +117,10 @@ class IdTreeReaderTemplate {
   static absl::StatusOr<IdTreeReaderTemplate> Create(IdTreeMetadata& meta, IdTreeStorage& storage);
 
   // Generate code optmized for the number of levels of the tree.
-  // Returns zero if the key was not found or has no value.
+  // Returns nullopt if the id was never added, zero if it has no value.
   // Nodes are accessed without bound checks: corrupted pointers inside the tree are undefined
   // behavior.
-  uint32_t Get(uint32_t id) const;
-  // Whether the id was added, even if it has no value.
-  bool Contains(uint32_t id) const;
+  std::optional<uint32_t> Get(uint32_t id) const;
 
   using Scanner =
       absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<const uint32_t> val)>;

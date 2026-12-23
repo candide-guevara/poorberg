@@ -586,14 +586,10 @@ absl::StatusOr<IdTreeReaderTemplate<N, OVF>> IdTreeReaderTemplate<N, OVF>::Creat
 }
 
 template <size_t N, size_t OVF>
-uint32_t IdTreeReaderTemplate<N, OVF>::Get(uint32_t id) const {
+std::optional<uint32_t> IdTreeReaderTemplate<N, OVF>::Get(uint32_t id) const {
   const uint32_t* val = Ops<N, OVF>(meta_, *storage_).Locate(id);
-  return val != nullptr ? *val : 0;
-}
-
-template <size_t N, size_t OVF>
-bool IdTreeReaderTemplate<N, OVF>::Contains(uint32_t id) const {
-  return Ops<N, OVF>(meta_, *storage_).Locate(id) != nullptr;
+  if (val == nullptr) return std::nullopt;
+  return *val;
 }
 
 template <size_t N, size_t OVF>

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "absl/log/check.h"
@@ -165,8 +166,8 @@ class IdTreeTest : public ::testing::Test {
 
   void ExpectContent(const Tree& tree, size_t entries) {
     for (uint32_t id = 1; id <= entries; ++id) ASSERT_EQ(tree.Get(id), ValueOf(id)) << "id " << id;
-    EXPECT_EQ(tree.Get(0), 0u);
-    EXPECT_EQ(tree.Get(entries + 1), 0u);
+    EXPECT_EQ(tree.Get(0), std::nullopt);
+    EXPECT_EQ(tree.Get(entries + 1), std::nullopt);
   }
 
   struct Scanned {
@@ -195,7 +196,7 @@ TEST_F(IdTreeTest, CreateAllocatesOverflowPage) {
   EXPECT_NE(meta_.ovrflw_ptr, 0u);
   EXPECT_EQ(meta_.levels, 0);
   EXPECT_EQ(storage_.writes(), 1u);
-  EXPECT_EQ(tree.Get(1), 0u);
+  EXPECT_EQ(tree.Get(1), std::nullopt);
   EXPECT_EQ(ScanAll(tree).calls, 0u);
 }
 
@@ -245,9 +246,8 @@ uint32_t KeyOf(uint32_t i) { return i * kKeyGap; }
 // are set.
 void ExpectSparseContent(const Tree& tree, size_t entries) {
   for (uint32_t id = 0; id <= KeyOf(entries) + 1; ++id) {
-    const uint32_t expected =
-        id != 0 && id % kKeyGap == 0 && id <= KeyOf(entries) ? ValueOf(id) : 0;
-    ASSERT_EQ(tree.Get(id), expected) << "id " << id;
+    const bool set = id != 0 && id % kKeyGap == 0 && id <= KeyOf(entries);
+    ASSERT_EQ(tree.Get(id), set ? std::optional(ValueOf(id)) : std::nullopt) << "id " << id;
   }
 }
 
@@ -274,7 +274,7 @@ TEST_F(IdTreeTest, AddContinuesAfterKey) {
   ASSERT_THAT(tree.Add(ValueOf(KeyOf(kKeyGap) + 1)), IsOkAndHolds(KeyOf(kKeyGap) + 1));
   for (uint32_t id = 1; id <= KeyOf(kKeyGap) + 2; ++id) {
     const bool set = id <= kKeyGap + 1 || id == KeyOf(kKeyGap) || id == KeyOf(kKeyGap) + 1;
-    ASSERT_EQ(tree.Get(id), set ? ValueOf(id) : 0) << "id " << id;
+    ASSERT_EQ(tree.Get(id), set ? std::optional(ValueOf(id)) : std::nullopt) << "id " << id;
   }
 }
 
@@ -310,7 +310,7 @@ TEST_F(IdTreeTest, AddWithKeyFailedWriteLeavesTreeUnchanged) {
   ASSERT_THAT(tree.AddWithKey(key, ValueOf(key)), IsOk());
   EXPECT_EQ(meta_.levels, 2);
   EXPECT_EQ(tree.Get(key), ValueOf(key));
-  EXPECT_EQ(tree.Get(L::kTo2), 0u);
+  EXPECT_EQ(tree.Get(L::kTo2), std::nullopt);
 }
 
 TEST_F(IdTreeTest, AddWithKeyRunsOutOfIds) {
@@ -403,11 +403,10 @@ TEST_F(IdTreeTest, IdsWithoutValueKeepTheirSlot) {
     ASSERT_EQ(ScanAll(tree).ids.size(), id);
   }
   EXPECT_THAT(tree.AddWithKey(kMax + 1, 0), StatusIs(absl::StatusCode::kResourceExhausted));
-  EXPECT_FALSE(tree.Contains(0));
-  EXPECT_FALSE(tree.Contains(kMax + 1));
+  EXPECT_EQ(tree.Get(0), std::nullopt);
+  EXPECT_EQ(tree.Get(kMax + 1), std::nullopt);
   for (uint32_t id = 1; id <= kMax; ++id) {
     ASSERT_EQ(tree.Get(id), 0u);
-    ASSERT_TRUE(tree.Contains(id));
     ASSERT_THAT(tree.Update(id, ValueOf(id)), IsOk());
   }
   ExpectContent(tree, kMax);
@@ -669,10 +668,10 @@ TEST(IdTreeFullSizeTest, GetInOverflowPage) {
     ASSERT_THAT(tree->Add(ValueOf(entries)), IsOkAndHolds(entries));
     for (uint32_t id = 1; id <= entries; ++id)
       ASSERT_EQ(tree->Get(id), ValueOf(id)) << id << " of " << entries;
-    ASSERT_EQ(tree->Get(entries + 1), 0u) << entries;
+    ASSERT_EQ(tree->Get(entries + 1), std::nullopt) << entries;
   }
   ASSERT_EQ(meta.levels, 0);
-  EXPECT_EQ(tree->Get(0), 0u);
+  EXPECT_EQ(tree->Get(0), std::nullopt);
 
   // The first id of every line stays searchable without a value.
   for (uint32_t id = 1; id <= IdTree::kOverflowEntries; id += kLineKeys)
