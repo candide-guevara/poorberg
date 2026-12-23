@@ -130,13 +130,13 @@ message CorpAction {
   enum AcquisitionSide {
     UNDEFINED_ACQUISITION_SIDE = 0 [(enum_meta) = { type: NO_PERSIST }];
     // The only side holding the deal details.
-    ACQUISITION = 1;
+    BUYER = 1;
     // Stored in the acquired company, when its shareholders sell it.
     // Only `side` is set, details are in the acquirer's event with the same `Event.id`.
-    SALE = 2;
+    TARGET = 2;
     // Stored in the parent company selling a division or a subsidiary.
     // Only `side` is set, details are in the acquirer's event with the same `Event.id`.
-    DIVESTITURE = 3;
+    SELLER = 3;
   }
   enum CompensationType {
     UNDEFINED_COMPENSATION_TYPE = 0;
@@ -216,7 +216,7 @@ message CorpAction {
     UNDEFINED_SPIN_OFF_SIDE = 0 [(enum_meta) = { type: NO_PERSIST }];
     // Stored in the parent company.
     // Only `side` is set, details are in the child's event with the same `Event.id`.
-    DIVESTER = 1;
+    PARENT = 1;
     // The only side holding the details.
     CHILD = 2;
   }
@@ -273,15 +273,15 @@ message CorpAction {
   message MiscCorpAction {
     EffectOnInvestor effect = 1;
   }
+  enum State {
+    UNDEFINED_STATE = 0 [(enum_meta) = { type: NO_PERSIST }];
+    // Announced but not in force yet.
+    PENDING = 1;
+    // In force since `inforce_ts`.
+    COMPLETED = 2;
+    CANCELLED = 3;
+  }
   message Event {
-    enum State {
-      UNDEFINED_STATE = 0 [(enum_meta) = { type: NO_PERSIST }];
-      // Announced but not in force yet.
-      PENDING = 1;
-      // In force since `inforce_ts`.
-      COMPLETED = 2;
-      CANCELLED = 3;
-    }
     // Events may involve several parties (ex: the seller and buyer), we need an id to link them.
     fixed32 id = 1;
     // The company id for the other side of the deal in case of acquisitions, spin-offs,

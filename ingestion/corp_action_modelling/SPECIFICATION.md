@@ -25,7 +25,7 @@ An all-stock acquisition of a public company.
 events {
   counterparty_id: <Pioneer>
   acquisition {
-    side: ACQUISITION
+    side: BUYER
     stake: 1
     transaction_cost: 59.5e9
     compensation: STOCK_XCHNG
@@ -37,7 +37,7 @@ events {
 # Pioneer
 events {
   counterparty_id: <Exxon>
-  acquisition { side: SALE }
+  acquisition { side: TARGET }
 }
 ```
 
@@ -60,7 +60,7 @@ An all-cash acquisition of a public company by a private one.
 events {
   counterparty_id: <Kellanova>
   acquisition {
-    side: ACQUISITION
+    side: BUYER
     stake: 1
     transaction_cost: 29.3e9
     compensation: ALL_CASH
@@ -71,7 +71,7 @@ events {
 # Kellanova
 events {
   counterparty_id: <Mars>
-  acquisition { side: SALE }
+  acquisition { side: TARGET }
 }
 ```
 
@@ -94,11 +94,11 @@ A Reverse Morris Trust: a sale structured as a spin-off followed by a merger to 
 # Lockheed Martin
 events {
   counterparty_id: <Abacus>
-  spinoff { side: DIVESTER }
+  spinoff { side: PARENT }
 }
 events {
   counterparty_id: <Leidos>
-  acquisition { side: DIVESTITURE }
+  acquisition { side: SELLER }
 }
 # Abacus
 events {
@@ -107,13 +107,13 @@ events {
 }
 events {
   counterparty_id: <Leidos>
-  acquisition { side: SALE }
+  acquisition { side: TARGET }
 }
 # Leidos
 events {
   counterparty_id: <Abacus>
   acquisition {
-    side: ACQUISITION
+    side: BUYER
     stake: 1
     transaction_cost: 4.6e9
     cash_amount: 1.8e9
@@ -143,11 +143,11 @@ Also a Reverse Morris Trust, but the listed company that survives is the spun-of
 # HPE
 events {
   counterparty_id: <DXC>
-  spinoff { side: DIVESTER }
+  spinoff { side: PARENT }
 }
 events {
   counterparty_id: <CSC>
-  acquisition { side: DIVESTITURE }
+  acquisition { side: SELLER }
 }
 # DXC
 events {
@@ -156,7 +156,7 @@ events {
 }
 events {
   counterparty_id: <CSC>
-  acquisition { side: SALE }
+  acquisition { side: TARGET }
 }
 events {
   counterparty_id: <CSC>
@@ -166,7 +166,7 @@ events {
 events {
   counterparty_id: <DXC>
   acquisition {
-    side: ACQUISITION
+    side: BUYER
     stake: 1
     cash_amount: 3.0e9
     compensation: MIXED_CASH_STOCK
