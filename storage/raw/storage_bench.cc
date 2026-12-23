@@ -18,6 +18,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/container/flat_hash_map.h"
@@ -41,6 +42,9 @@ constexpr Layout kLayouts[] = {
     {"3_levels", (IdTree::kNodeEntries + 1) * IdTree::kBlockEntries + IdTree::kOverflowEntries},
     {"4_levels", IdTree::kMaxEntries},
 };
+
+// Percentages of keys allocated without a blob, each layout is benchmarked with all of them.
+constexpr uint32_t kEmptyPercents[] = {0, 1};
 
 // Blobs are a `BlobLen` length followed by that many `kBlobByte` (the payload).
 using BlobLen = uint16_t;
@@ -93,19 +97,31 @@ sqlite3_stmt* Prepare(sqlite3* db, const char* sql) {
   return stmt;
 }
 
+// The number of entries and the percentage of them without a blob.
+using DatasetKey = std::pair<size_t, uint32_t>;
+
 // The same random blobs written to both storages.
 struct Dataset {
-  explicit Dataset(size_t entries) : entries(entries), lens(entries + 1), random_ids(kRandomIds) {
+  explicit Dataset(const DatasetKey& key)
+      : entries(key.first), lens(entries + 1), random_ids(kRandomIds) {
+    const uint32_t empty_percent = key.second;
     std::mt19937_64 rng(kSeed);
     std::uniform_int_distribution<size_t> len_dist(kMinBlobLen, kMaxBlobLen);
     for (size_t id = 1; id <= entries; ++id) {
       lens[id] = len_dist(rng);
       total_len += lens[id];
     }
+    // Drawn after the lengths so that they are the same for all the percentages.
+    std::uniform_int_distribution<uint32_t> percent_dist(0, 99);
+    for (size_t id = 1; empty_percent > 0 && id <= entries; ++id) {
+      if (percent_dist(rng) >= empty_percent) continue;
+      total_len -= lens[id];
+      lens[id] = 0;
+    }
     std::uniform_int_distribution<uint32_t> id_dist(1, entries);
     for (uint32_t& id : random_ids) id = id_dist(rng);
 
-    const std::string prefix = absl::StrCat(DataDir(), "/", entries);
+    const std::string prefix = absl::StrCat(DataDir(), "/", entries, "_", empty_percent);
     poorberg_path = prefix + ".poorberg";
     sqlite_path = prefix + ".sqlite";
     WritePoorberg();
@@ -128,6 +144,10 @@ struct Dataset {
       CHECK_OK(UnsafeRawStorage::From(*storage).CreateIdTrees({kTreeName}, true));
       const IdTreeReader tree = *storage->GetByName(kTreeName);
       for (size_t id = 1; id <= entries; ++id) {
+        if (lens[id] == 0) {
+          CHECK_OK(storage->AllocateKey(tree, id));
+          continue;
+        }
         absl::StatusOr<uint32_t> written =
             storage->InsertBlob(tree, Blob(id), kPrefixLen + lens[id]);
         CHECK_OK(written.status());
@@ -144,11 +164,16 @@ struct Dataset {
              SQLITE_OK);
     Exec(db,
          "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;"
-         "CREATE TABLE blobs(id INTEGER PRIMARY KEY, data BLOB NOT NULL); BEGIN;");
+         "CREATE TABLE blobs(id INTEGER PRIMARY KEY, data BLOB); BEGIN;");
     sqlite3_stmt* insert = Prepare(db, "INSERT INTO blobs(id, data) VALUES (?1, ?2)");
     for (size_t id = 1; id <= entries; ++id) {
       sqlite3_bind_int64(insert, 1, id);
-      sqlite3_bind_blob(insert, 2, Blob(id), kPrefixLen + lens[id], SQLITE_STATIC);
+      if (lens[id] == 0) {
+        sqlite3_bind_null(insert, 2);
+      }
+      else {
+        sqlite3_bind_blob(insert, 2, Blob(id), kPrefixLen + lens[id], SQLITE_STATIC);
+      }
       CHECK_EQ(sqlite3_step(insert), SQLITE_DONE) << sqlite3_errmsg(db);
       sqlite3_reset(insert);
     }
@@ -158,7 +183,7 @@ struct Dataset {
   }
 
   const size_t entries;
-  // Payload lengths, indexed by id.
+  // Payload lengths, indexed by id. Zero for the keys without a blob.
   std::vector<BlobLen> lens;
   size_t total_len = 0;
   std::vector<uint32_t> random_ids;
@@ -176,7 +201,10 @@ class Poorberg {
 
   MmapHandle::Scope Lock() { return storage_.ReadScope(); }
 
-  uint64_t Read(uint32_t id) const { return SumPrefixed(*storage_.ReadBlob(tree_, id)); }
+  uint64_t Read(uint32_t id) const {
+    const absl::StatusOr<char*> blob = storage_.ReadBlob(tree_, id);
+    return blob.ok() ? SumPrefixed(*blob) : 0;
+  }
 
   uint64_t Scan() const {
     uint64_t sum = 0;
@@ -263,6 +291,7 @@ class Sqlite {
  private:
   static uint64_t SumPayload(sqlite3_stmt* stmt) {
     const char* blob = static_cast<const char*>(sqlite3_column_blob(stmt, 0));
+    if (blob == nullptr) return 0;
     return Sum(blob + kPrefixLen, sqlite3_column_bytes(stmt, 0) - kPrefixLen);
   }
 
@@ -273,32 +302,32 @@ class Sqlite {
 
 // Datasets and backends are created once (outside of the measurements) and shared by all the
 // benchmarks.
-absl::flat_hash_map<size_t, std::unique_ptr<Dataset>>& Datasets() {
-  static auto* datasets = new absl::flat_hash_map<size_t, std::unique_ptr<Dataset>>();
+absl::flat_hash_map<DatasetKey, std::unique_ptr<Dataset>>& Datasets() {
+  static auto* datasets = new absl::flat_hash_map<DatasetKey, std::unique_ptr<Dataset>>();
   return *datasets;
 }
 
-const Dataset& GetDataset(size_t entries) {
-  std::unique_ptr<Dataset>& data = Datasets()[entries];
-  if (data == nullptr) data = std::make_unique<Dataset>(entries);
+const Dataset& GetDataset(const DatasetKey& key) {
+  std::unique_ptr<Dataset>& data = Datasets()[key];
+  if (data == nullptr) data = std::make_unique<Dataset>(key);
   return *data;
 }
 
 template <typename Backend>
-absl::flat_hash_map<size_t, std::unique_ptr<Backend>>& Backends() {
-  static auto* backends = new absl::flat_hash_map<size_t, std::unique_ptr<Backend>>();
+absl::flat_hash_map<DatasetKey, std::unique_ptr<Backend>>& Backends() {
+  static auto* backends = new absl::flat_hash_map<DatasetKey, std::unique_ptr<Backend>>();
   return *backends;
 }
 
 // Also checks that the backend reads back the expected blobs.
 template <typename Backend>
-Backend& GetBackend(size_t entries) {
-  std::unique_ptr<Backend>& backend = Backends<Backend>()[entries];
+Backend& GetBackend(const DatasetKey& key) {
+  std::unique_ptr<Backend>& backend = Backends<Backend>()[key];
   if (backend == nullptr) {
-    const Dataset& data = GetDataset(entries);
+    const Dataset& data = GetDataset(key);
     backend = std::make_unique<Backend>(data);
     const auto lock = backend->Lock();
-    for (size_t id = 1; id <= entries; ++id)
+    for (size_t id = 1; id <= data.entries; ++id)
       CHECK_EQ(backend->Read(id), uint64_t{data.lens[id]} * kBlobByte);
     CHECK_EQ(backend->Scan(), uint64_t{data.total_len} * kBlobByte);
   }
@@ -306,9 +335,9 @@ Backend& GetBackend(size_t entries) {
 }
 
 template <typename Backend>
-void BM_RandomRead(benchmark::State& state, size_t entries) {
-  const Dataset& data = GetDataset(entries);
-  Backend& backend = GetBackend<Backend>(entries);
+void BM_RandomRead(benchmark::State& state, const DatasetKey& key) {
+  const Dataset& data = GetDataset(key);
+  Backend& backend = GetBackend<Backend>(key);
   const auto lock = backend.Lock();
   size_t i = 0;
   uint64_t sum = 0;
@@ -321,22 +350,23 @@ void BM_RandomRead(benchmark::State& state, size_t entries) {
 }
 
 template <typename Backend>
-void BM_Scan(benchmark::State& state, size_t entries) {
-  const Dataset& data = GetDataset(entries);
-  Backend& backend = GetBackend<Backend>(entries);
+void BM_Scan(benchmark::State& state, const DatasetKey& key) {
+  const Dataset& data = GetDataset(key);
+  Backend& backend = GetBackend<Backend>(key);
   const auto lock = backend.Lock();
   for (auto _ : state) benchmark::DoNotOptimize(backend.Scan());
-  state.SetItemsProcessed(state.iterations() * entries);
+  state.SetItemsProcessed(state.iterations() * data.entries);
   state.SetBytesProcessed(state.iterations() * data.total_len);
 }
 
 template <typename Backend>
-void Register(const Layout& layout) {
+void Register(const Layout& layout, uint32_t empty_percent) {
+  const std::string empty = empty_percent == 0 ? "" : absl::StrCat("/empty:", empty_percent, "%");
   const std::string suffix =
-      absl::StrCat("/", layout.name, ":", layout.entries, "/", Backend::kName);
-  benchmark::RegisterBenchmark(absl::StrCat("RandomRead", suffix), BM_RandomRead<Backend>,
-                               layout.entries);
-  benchmark::RegisterBenchmark(absl::StrCat("Scan", suffix), BM_Scan<Backend>, layout.entries);
+      absl::StrCat("/", layout.name, ":", layout.entries, empty, "/", Backend::kName);
+  const DatasetKey key(layout.entries, empty_percent);
+  benchmark::RegisterBenchmark(absl::StrCat("RandomRead", suffix), BM_RandomRead<Backend>, key);
+  benchmark::RegisterBenchmark(absl::StrCat("Scan", suffix), BM_Scan<Backend>, key);
 }
 
 }  // namespace
@@ -349,8 +379,10 @@ int main(int argc, char** argv) {
   benchmark::AddCustomContext("sqlite", sqlite3_libversion());
   benchmark::AddCustomContext("blob_len", absl::StrCat("[", kMinBlobLen, ", ", kMaxBlobLen, "]"));
   for (const Layout& layout : kLayouts) {
-    Register<Poorberg>(layout);
-    Register<Sqlite>(layout);
+    for (uint32_t empty_percent : kEmptyPercents) {
+      Register<Poorberg>(layout, empty_percent);
+      Register<Sqlite>(layout, empty_percent);
+    }
   }
   benchmark::RunSpecifiedBenchmarks();
   benchmark::Shutdown();
