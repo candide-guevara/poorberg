@@ -81,10 +81,9 @@ absl::StatusOr<IdTreeReader> RawStorage::GetByName(absl::string_view name) const
   return absl::NotFoundError(absl::StrCat("no idtree named '", name, "'"));
 }
 
-absl::StatusOr<char*> RawStorage::ReadBlob(const IdTreeReader& tree, uint32_t id) const {
+char* RawStorage::ReadBlob(const IdTreeReader& tree, uint32_t id) const {
   const uint32_t offset = tree.Get(id).value_or(0);
-  if (offset == 0) return absl::NotFoundError(absl::StrCat("id ", id, " not found"));
-  return handle_.OffsetToAddr(offset);
+  return offset == 0 ? nullptr : handle_.OffsetToAddr(offset);
 }
 
 void RawStorage::Scan(const IdTreeReader& tree, Scanner scanner) const {

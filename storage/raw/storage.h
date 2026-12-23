@@ -51,8 +51,9 @@ class RawStorage {
   absl::StatusOr<IdTreeReader> GetByName(absl::string_view name) const;
 
   // Up to the higher layers to understand the size of the blob starting at the returned address.
-  // Returns NOT_FOUND if the id does not exist or has no blob.
-  absl::StatusOr<char*> ReadBlob(const IdTreeReader& tree, uint32_t id) const;
+  // Returns nullptr if the id does not exist or has no blob.
+  // Note: we do not use a `StatusOr` to keep the hot read path fast.
+  char* ReadBlob(const IdTreeReader& tree, uint32_t id) const;
 
   // Ids without a blob are passed with a nullptr.
   using Scanner =

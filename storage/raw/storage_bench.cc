@@ -202,8 +202,8 @@ class Poorberg {
   MmapHandle::Scope Lock() { return storage_.ReadScope(); }
 
   uint64_t Read(uint32_t id) const {
-    const absl::StatusOr<char*> blob = storage_.ReadBlob(tree_, id);
-    return blob.ok() ? SumPrefixed(*blob) : 0;
+    const char* const blob = storage_.ReadBlob(tree_, id);
+    return blob != nullptr ? SumPrefixed(blob) : 0;
   }
 
   uint64_t Scan() const {

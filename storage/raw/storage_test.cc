@@ -94,9 +94,9 @@ class StorageTest : public ::testing::Test {
 
   static std::string Read(const RawStorage& storage, const IdTreeReader& tree, uint32_t id,
                           size_t len) {
-    absl::StatusOr<char*> blob = storage.ReadBlob(tree, id);
-    CHECK_OK(blob.status());
-    return std::string(*blob, len);
+    const char* const blob = storage.ReadBlob(tree, id);
+    CHECK(blob != nullptr) << "id " << id;
+    return std::string(blob, len);
   }
 
   std::string dir_;
@@ -153,7 +153,7 @@ TEST_F(StorageTest, WritesAndReadsBlobs) {
   // Readers of the same tree share it.
   EXPECT_EQ(Read(storage, TreeOf(storage, kPrices), second, kSecondBlob.size()), kSecondBlob);
 
-  EXPECT_THAT(storage.ReadBlob(prices, second + 1), StatusIs(absl::StatusCode::kNotFound));
+  EXPECT_EQ(storage.ReadBlob(prices, second + 1), nullptr);
   EXPECT_THAT(storage.InsertBlob(prices, kFirstBlob.data(), 0),
               StatusIs(absl::StatusCode::kInvalidArgument));
 }
@@ -167,15 +167,14 @@ TEST_F(StorageTest, AllocatesKeys) {
     MmapHandle::Scope scope = storage.WriteScope(false);
     const IdTreeReader prices = TreeOf(storage, kPrices);
     const uint32_t first = Write(storage, prices, kFirstBlob);
-    const char* const next_free = *storage.ReadBlob(prices, first) + kFirstBlob.size();
+    const char* const next_free = storage.ReadBlob(prices, first) + kFirstBlob.size();
     ASSERT_THAT(storage.AllocateKey(prices, kKey), IsOk());
     EXPECT_THAT(storage.AllocateKey(prices, kKey), IsOk());
     // Skipped keys are lost.
     EXPECT_THAT(storage.AllocateKey(prices, kKey - 1),
                 StatusIs(absl::StatusCode::kInvalidArgument));
     for (uint32_t id = first + 1; id <= kKey; ++id) {
-      EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound))
-          << "id " << id;
+      EXPECT_EQ(storage.ReadBlob(prices, id), nullptr) << "id " << id;
     }
     EXPECT_THAT(storage.UpdateBlob(prices, kKey - 1, kSecondBlob.data(), kSecondBlob.size(), 0),
                 StatusIs(absl::StatusCode::kNotFound));
@@ -184,7 +183,7 @@ TEST_F(StorageTest, AllocatesKeys) {
     ASSERT_THAT(
         storage.UpdateBlob(prices, kKey, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()),
         IsOk());
-    EXPECT_EQ(*storage.ReadBlob(prices, kKey), next_free);
+    EXPECT_EQ(storage.ReadBlob(prices, kKey), next_free);
     // Allocating a key again keeps its blob.
     ASSERT_THAT(storage.AllocateKey(prices, kKey), IsOk());
     EXPECT_EQ(Read(storage, prices, kKey, kSecondBlob.size()), kSecondBlob);
@@ -210,7 +209,7 @@ TEST_F(StorageTest, UpdatesBlobs) {
   const IdTreeReader prices = TreeOf(storage, kPrices);
   const uint32_t first = Write(storage, prices, kFirstBlob);
   const uint32_t second = Write(storage, prices, kSecondBlob);
-  const char* const old_blob = *storage.ReadBlob(prices, first);
+  const char* const old_blob = storage.ReadBlob(prices, first);
 
   ASSERT_THAT(
       storage.UpdateBlob(prices, first, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()),
@@ -218,8 +217,8 @@ TEST_F(StorageTest, UpdatesBlobs) {
   EXPECT_EQ(Read(storage, prices, first, kSecondBlob.size()), kSecondBlob);
   EXPECT_EQ(Read(storage, prices, second, kSecondBlob.size()), kSecondBlob);
   // The old blob is cleared, its space is re-used by the next blob that fits.
-  EXPECT_NE(*storage.ReadBlob(prices, first), old_blob);
-  EXPECT_EQ(*storage.ReadBlob(prices, Write(storage, prices, kFirstBlob)), old_blob);
+  EXPECT_NE(storage.ReadBlob(prices, first), old_blob);
+  EXPECT_EQ(storage.ReadBlob(prices, Write(storage, prices, kFirstBlob)), old_blob);
 }
 
 TEST_F(StorageTest, UpdateBlobErrorsLeaveTheTreeUnchanged) {
@@ -228,7 +227,7 @@ TEST_F(StorageTest, UpdateBlobErrorsLeaveTheTreeUnchanged) {
   MmapHandle::Scope scope = storage.WriteScope(false);
   const IdTreeReader prices = TreeOf(storage, kPrices);
   const uint32_t first = Write(storage, prices, kFirstBlob);
-  const char* const next_free = *storage.ReadBlob(prices, first) + kFirstBlob.size();
+  const char* const next_free = storage.ReadBlob(prices, first) + kFirstBlob.size();
 
   EXPECT_THAT(storage.UpdateBlob(prices, first + 1, kSecondBlob.data(), kSecondBlob.size(),
                                  kFirstBlob.size()),
@@ -237,7 +236,7 @@ TEST_F(StorageTest, UpdateBlobErrorsLeaveTheTreeUnchanged) {
               StatusIs(absl::StatusCode::kInvalidArgument));
   EXPECT_EQ(Read(storage, prices, first, kFirstBlob.size()), kFirstBlob);
   // No blob was left behind.
-  EXPECT_EQ(*storage.ReadBlob(prices, Write(storage, prices, kSecondBlob)), next_free);
+  EXPECT_EQ(storage.ReadBlob(prices, Write(storage, prices, kSecondBlob)), next_free);
 }
 
 TEST_F(StorageTest, PersistsAcrossReopen) {

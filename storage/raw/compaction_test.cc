@@ -176,7 +176,7 @@ TEST_F(CompactionTest, KeepsTreesAndLiveBlobs) {
   EXPECT_THAT(ScanAndCheck(storage, kPrices), ElementsAreArray(kept));
   EXPECT_EQ(ScanAndCheck(storage, kQuotes).size(), count);
   const IdTreeReader prices = *storage.GetByName(kPrices);
-  EXPECT_THAT(storage.ReadBlob(prices, kRemoveEvery), StatusIs(absl::StatusCode::kNotFound));
+  EXPECT_EQ(storage.ReadBlob(prices, kRemoveEvery), nullptr);
 
   // Blob ids are never re-used.
   const std::string blob = BlobOf(kPrices, count + 1);
@@ -198,12 +198,12 @@ TEST_F(CompactionTest, KeepsKeysWithoutBlob) {
   MmapHandle::Scope scope = storage.WriteScope(false);
   const IdTreeReader prices = *storage.GetByName(kPrices);
   for (uint32_t id : {kRemoveEvery, kKey}) {
-    EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound));
+    EXPECT_EQ(storage.ReadBlob(prices, id), nullptr);
     const std::string blob = BlobOf(kPrices, id);
     ASSERT_THAT(
         UnsafeRawStorage::From(storage).UpdateBlob(prices, id, blob.data(), blob.size() + 1, 0),
         IsOk());
-    EXPECT_EQ(std::string(*storage.ReadBlob(prices, id)), blob);
+    EXPECT_EQ(std::string(storage.ReadBlob(prices, id)), blob);
   }
 }
 
