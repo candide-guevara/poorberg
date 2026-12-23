@@ -32,6 +32,9 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
   big numbers like a company revenue. That is OK.
 * Where resolution or precise time does not affect correctness, we translate time to
   timezone-agnostic dates.
+* Some figures are nominal and very hard to standardize (ex: the cost of an acquisition). Where
+  possible, use the one that matters to a retail investor holding a stock for several years: the
+  real cost, including everything that will weigh on future earnings and distributions.
 
 ### Conventions
 

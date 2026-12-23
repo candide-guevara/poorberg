@@ -167,12 +167,10 @@ message CorpAction {
     // Fraction of the target's shares bought in this transaction, between [0,1].
     // 0 if not disclosed (ex: private targets announced as "a majority stake").
     float stake = 2;
-    // The cost for the acquirer.
-    // This is a notional amount: some deals involve share exchanges, or shares are private and
-    // have opaque valuations, or have esoteric shareholder compensation clauses.
-    // In any case, this value should take into account all types of compensation now and in the
-    // future.
-    // Excludes the debt of the target, unlike many figures published in the press.
+    // The real cost for the acquirer.
+    // This is a nominal amount, very hard to standardize: some deals involve share exchanges, or
+    // shares are private and have opaque valuations, or have esoteric shareholder compensation
+    // clauses. See the examples in `ingestion/corp_action_modelling/SPECIFICATION.md`.
     float transaction_cost = 3;
 
     CompensationType compensation = 4;

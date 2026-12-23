@@ -16,8 +16,8 @@ An all-stock acquisition of a public company.
 
 * Announced on 2023/oct/11 (`Event.date`), closed on 2024/may/03 (`Event.inforce_ts`).
 * Each Pioneer share was converted into 2.3234 Exxon shares.
-* The price was 59.5 billion USD. The 64.5 billion also found in the press includes the debt of
-  Pioneer.
+* Exxon paid 59.5 billion USD in shares and took over the debt of Pioneer. The real cost is 64.5
+  billion: Exxon shareholders will also bear the interest on that debt.
 * The price per share was 9% above the 30 days VWAP.
 
 ```
@@ -27,7 +27,7 @@ events {
   acquisition {
     side: BUYER
     stake: 1
-    transaction_cost: 59.5e9
+    transaction_cost: 64.5e9
     compensation: STOCK_XCHNG
     share_exch_ratio: 2.3234
     premium_types: [SHARE]
@@ -50,10 +50,9 @@ An all-cash acquisition of a public company by a private one.
 
 * Announced on 2024/aug/14, closed on 2025/dec/11.
 * Kellanova shareholders received 83.50 USD per share.
-* The price was 29.3 billion USD. The 35.9 billion also found in the press includes the debt of
-  Kellanova.
-* The price per share was 44% above the 30 days VWAP. Including debt, Mars paid 16.4 times the
-  EBITDA.
+* Mars paid 29.3 billion USD in cash and took over the debt of Kellanova. The real cost is 35.9
+  billion.
+* The price per share was 44% above the 30 days VWAP. The real cost was 16.4 times the EBITDA.
 
 ```
 # Mars
@@ -62,7 +61,7 @@ events {
   acquisition {
     side: BUYER
     stake: 1
-    transaction_cost: 29.3e9
+    transaction_cost: 35.9e9
     compensation: ALL_CASH
     premium_types: [SHARE, EBITDA]
     premium_ratio: [1.44, 16.4]
