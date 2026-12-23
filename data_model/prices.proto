@@ -1,3 +1,5 @@
+// See `ingestion/splits/SPECIFICATION.md` for how splits are handled.
+
 syntax = "proto3";
 package poorberg.data_model;
 option go_package = "./data_model";
@@ -35,7 +37,6 @@ message PriceSeries {
     // Days elapsed since the previous element, the first element is 0 since it falls on `init_ts`.
     // The date of the i-th element is `init_ts` plus the sum of the first i+1 deltas.
     repeated uint32 day_deltas = 4;
-    // Always adjusted for splits.
     // Market prices are not adjusted for distributions.
     // NAVs and index levels are as published, see `Index.Header.distr_method` for indices.
     repeated float closes = 5;

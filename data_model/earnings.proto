@@ -89,7 +89,7 @@ message CashFlowStatement {
 // Fields are the metrics commonly guided by large companies, higher layers pick the meaningful
 // ones.
 message Guidance {
-  // 0 means guidance for this current fiscal year.
+  // 0 means guidance for the fiscal year of the report.
   // 1 means guidance for the next fiscal year.
   // 2 means guidance for the fiscal year in 2 years.
   // and so forth...

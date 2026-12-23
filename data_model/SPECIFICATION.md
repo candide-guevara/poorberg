@@ -40,7 +40,11 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 
 * Ratios are stored as plain numbers, the result of the division: never percentages nor basis points
   (ex: 0.0006 for a 0.06% TER, 0.10 for a 10% growth).
-* Proto comments explain how the model encodes data, never accounting definitions. Those go in
+* Amounts are stored in the main unit of their currency, even if the source uses a fraction or a
+  multiple of it (ex: 1.25 GBP for 125 pence, 3e9 USD for 3000 millions).
+* Costs and payments are stored as positive amounts, even if the source shows them as negative (ex:
+  capex, buybacks). Fields that can go both ways keep their sign (ex: cash flow from financing).
+* Proto comments explain how the datamodel encodes data, never accounting definitions. Those go in
   `HUMANS.md`, which agents do not need to read.
 
 
@@ -57,6 +61,9 @@ Each time important modifications are done to the model we must run the bootstra
 * Do you think the model is too oversimplified in some aspect? (aka model lacks something
   fundamental about a particular financial asset).
 * Are some of the enums defining a non-sensical taxonomy?
+
+Use common sense, do not be pedantic: only raise an issue if another AI agent or human could truly
+find something ambiguous. That a wrong reading is theoretically possible is not enough.
 
 To run a smoke test of how good the model is at capturing financial facts, try to see how you would
 represent real data like:
@@ -503,9 +510,11 @@ this option instead of the AI agent emitting the python code for every proto mes
 
 #### Enabling cheapo AI models
 
-We need to make it as easy as possible for cheap models to generate python scripts implementing
-complex queries to the model. Write `AGENTS_README.md` describing all details needed to use the
-scripting facility. This includes the API for the model storage API and proto message API.
+We need to make it as easy as possible for cheap AI models to generate python scripts implementing
+complex queries to the datamodel. Write `AGENTS_README.md`, a one-stop shop for these AI models to
+understand how to operate the datamodel: they should not need to read any other document. This
+includes the datamodel storage API, the proto message API and the conventions (see "Conventions"
+section above).
 
 To verify `AGENTS_README.md` is actionable, spawn a sonnet model and ask it to generate scripts to
 fulfill the following queries:

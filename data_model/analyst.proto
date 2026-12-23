@@ -85,11 +85,13 @@ message AnalystForecast {
     foreign_table: "Company",
   }];
   message PerYear {
-    uint32 fiscal_year = 1;
+    // The forecasted fiscal year, same convention as `EarningHeader`.
+    int32 period_start = 1 [(semantics) = { type: EPOCH_DAYS }];
+    int32 period_end = 2 [(semantics) = { type: EPOCH_DAYS }];
     // Structure of arrays.
     // Ordered by most recent forecast date.
-    repeated AnalystForecastHeader header = 2;
-    repeated AnalystEstimate estimate = 3;
+    repeated AnalystForecastHeader header = 3;
+    repeated AnalystEstimate estimate = 4;
   }
   // From most to least recent year.
   repeated PerYear years = 2;
