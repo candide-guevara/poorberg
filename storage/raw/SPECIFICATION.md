@@ -43,5 +43,5 @@ IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the re
 
 * Rewrites the file without its unused space, then atomically replaces the original. On error the
   original is untouched.
-* Keeps tree ids, names and blob ids, even those without a blob. Tree nodes are packed together ahead
-  of the blobs, since the storage is read heavy.
+* Keeps tree ids, names and blob ids, even those without a blob. Tree nodes are packed together
+  ahead of the blobs, since the storage is read heavy.

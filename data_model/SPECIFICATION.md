@@ -165,6 +165,23 @@ manipulating the data, in the DB the ID is stored in the IdTree so it does not n
 twice. This means that methods in `ModelStorage` should clear it before persisting the blob and set
 it after reading it.
 
+#### Tables keyed by the ID of another table
+
+IMPORTANT: the low level storage only accepts new keys in increasing order, but the rows of some
+tables arrive in any order. For example `CorpAction` is keyed by company: company 9 may get its
+first corporate action before company 5. This affects the tables whose `id` is tagged `FOREIGN_KEY`
+and all the notes tables.
+
+`WriteModelStorage` must hide this from its callers by allocating keys ahead of time (see
+`AllocateKey` in `../storage/raw/storage.h`):
+
+* Adding a row allocates its key in every table keyed by it, and in the notes tables of all of them.
+  For example adding a `Company` allocates its key in `CorpActionTable`, `EarningsTable`...
+* When a table is added to an existing DB, allocate the keys of the rows already there.
+* A key without a blob does not exist for the callers: reads return `NOT_FOUND` and scans skip it.
+* Only `UpsertFoo` is generated for tables whose `id` is a `FOREIGN_KEY`, not `InsertFoo`: the
+  caller always knows the key.
+
 #### Special model metadata
 
 The `DataModel` message proto is a special single row table, the `ModelStorage` API methods
@@ -406,11 +423,27 @@ If the helper binary returns errors, stop and prompt the human.
 ### Higher level write primitives
 
 The `WriteModelStorage` API should unify data and notes to write both together. Update the methods
-to accept a `std::optional` `FieldNote` and `std::vector<Strings>`. You will have to solve the
-chicken and egg problem of the string IDs not being defined before we persist them to storage.
+to accept a `std::optional` `FieldNote` and `std::vector<Strings>`.
 
-In any case always start by persisting data, then the strings and finally the field notes. That way
-an error midway should leave both DBs in a consistent state.
+Always start by persisting data, then the strings and finally the field notes. That way an error
+midway should leave both DBs in a consistent state.
+
+#### Linking data, notes and strings
+
+A field note points to a row in the data DB (`FieldNote.id`) and to rows in `Strings`
+(`Note.string_id`). All the keys are allocated before the messages using them are written (see
+"Tables keyed by the ID of another table" section above):
+
+* `WriteModelStorage` provides a method to allocate new `Strings` keys. The caller uses them to fill
+  both `Strings.id` and `Note.string_id` before calling the write methods.
+* The key of a field note must be allocated when its data row is added, even if there are no notes
+  to write.
+
+The validators must check the constraints across both DBs:
+
+* `FieldNote.id` is a row in the data table the notes table is named after. It may be the row being
+  written by the same call.
+* Each `Note.string_id` is either in the `Strings` passed to the same call or already in the DB.
 
 #### Note validation
 
