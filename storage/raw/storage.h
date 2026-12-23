@@ -68,7 +68,8 @@ class RawStorage {
   // If an error is returned the space written for `buf` is cleared.
   absl::StatusOr<uint32_t> InsertBlob(const IdTreeReader& tree, const char* buf, size_t len);
   // Adds `key` to `tree` without a blob, use `UnsafeRawStorage::UpdateBlob` to set it later.
-  // See `IdTree::AddWithKey` for the keys accepted.
+  // Idempotent: does nothing if `key` was already added, its blob (if any) is left untouched.
+  // See `IdTree::AddWithKey` for the new keys accepted.
   absl::Status AllocateKey(const IdTreeReader& tree, uint32_t key);
 
  protected:

@@ -169,12 +169,14 @@ TEST_F(StorageTest, AllocatesKeys) {
     const uint32_t first = Write(storage, prices, kFirstBlob);
     const char* const next_free = *storage.ReadBlob(prices, first) + kFirstBlob.size();
     ASSERT_THAT(storage.AllocateKey(prices, kKey), IsOk());
-    EXPECT_THAT(storage.AllocateKey(prices, kKey), StatusIs(absl::StatusCode::kInvalidArgument));
+    EXPECT_THAT(storage.AllocateKey(prices, kKey), IsOk());
+    // Skipped keys are lost.
+    EXPECT_THAT(storage.AllocateKey(prices, kKey - 1),
+                StatusIs(absl::StatusCode::kInvalidArgument));
     for (uint32_t id = first + 1; id <= kKey; ++id) {
       EXPECT_THAT(storage.ReadBlob(prices, id), StatusIs(absl::StatusCode::kNotFound))
           << "id " << id;
     }
-    // Skipped keys were not allocated.
     EXPECT_THAT(storage.UpdateBlob(prices, kKey - 1, kSecondBlob.data(), kSecondBlob.size(), 0),
                 StatusIs(absl::StatusCode::kNotFound));
 
@@ -183,6 +185,9 @@ TEST_F(StorageTest, AllocatesKeys) {
         storage.UpdateBlob(prices, kKey, kSecondBlob.data(), kSecondBlob.size(), kFirstBlob.size()),
         IsOk());
     EXPECT_EQ(*storage.ReadBlob(prices, kKey), next_free);
+    // Allocating a key again keeps its blob.
+    ASSERT_THAT(storage.AllocateKey(prices, kKey), IsOk());
+    EXPECT_EQ(Read(storage, prices, kKey, kSecondBlob.size()), kSecondBlob);
     EXPECT_EQ(Read(storage, prices, first, kFirstBlob.size()), kFirstBlob);
     ASSERT_THAT(storage.AllocateKey(prices, kKey + 1), IsOk());
   }

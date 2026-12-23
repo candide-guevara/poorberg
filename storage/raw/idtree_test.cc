@@ -403,8 +403,11 @@ TEST_F(IdTreeTest, IdsWithoutValueKeepTheirSlot) {
     ASSERT_EQ(ScanAll(tree).ids.size(), id);
   }
   EXPECT_THAT(tree.AddWithKey(kMax + 1, 0), StatusIs(absl::StatusCode::kResourceExhausted));
+  EXPECT_FALSE(tree.Contains(0));
+  EXPECT_FALSE(tree.Contains(kMax + 1));
   for (uint32_t id = 1; id <= kMax; ++id) {
     ASSERT_EQ(tree.Get(id), 0u);
+    ASSERT_TRUE(tree.Contains(id));
     ASSERT_THAT(tree.Update(id, ValueOf(id)), IsOk());
   }
   ExpectContent(tree, kMax);

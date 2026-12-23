@@ -109,6 +109,7 @@ absl::StatusOr<uint32_t> RawStorage::InsertBlob(const IdTreeReader& tree, const 
 }
 
 absl::Status RawStorage::AllocateKey(const IdTreeReader& tree, uint32_t key) {
+  if (tree.Contains(key)) return absl::OkStatus();
   IdTreeReader writable = tree;
   return IdTree::From(writable).AddWithKey(key, 0);
 }

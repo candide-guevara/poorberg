@@ -592,6 +592,11 @@ uint32_t IdTreeReaderTemplate<N, OVF>::Get(uint32_t id) const {
 }
 
 template <size_t N, size_t OVF>
+bool IdTreeReaderTemplate<N, OVF>::Contains(uint32_t id) const {
+  return Ops<N, OVF>(meta_, *storage_).Locate(id) != nullptr;
+}
+
+template <size_t N, size_t OVF>
 void IdTreeReaderTemplate<N, OVF>::Scan(Scanner scanner) const {
   Ops<N, OVF>(meta_, *storage_).Scan(scanner);
 }

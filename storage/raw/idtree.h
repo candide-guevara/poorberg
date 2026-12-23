@@ -120,6 +120,8 @@ class IdTreeReaderTemplate {
   // Nodes are accessed without bound checks: corrupted pointers inside the tree are undefined
   // behavior.
   uint32_t Get(uint32_t id) const;
+  // Whether the id was added, even if it has no value.
+  bool Contains(uint32_t id) const;
 
   using Scanner =
       absl::FunctionRef<bool(std::span<const uint32_t> id, std::span<const uint32_t> val)>;
