@@ -25,16 +25,14 @@ message EarningHeader {
 message IncomeStatement {
   Value revenue = 1;
   Value gross_profit = 2;
-  // Operating expenses.
-  Value opex = 3;
-  ValueAndAdj ebitda = 4;
-  ValueAndAdj ebit = 5;
-  ValueAndAdj net_profit_before_tax = 6;
+  ValueAndAdj ebitda = 3;
+  ValueAndAdj ebit = 4;
+  ValueAndAdj net_profit_before_tax = 5;
   // Includes the profit attributable to minority interests.
-  ValueAndAdj net_profit_after_tax = 7;
-  ValueAndAdj diluted_eps = 8;
+  ValueAndAdj net_profit_after_tax = 6;
+  ValueAndAdj diluted_eps = 7;
   // Attributable to the shareholders of the parent, excludes minority interests.
-  ValueAndAdj net_profit_to_shareholders = 9;
+  ValueAndAdj net_profit_to_shareholders = 8;
 }
 
 message BalanceSheet {
@@ -98,20 +96,18 @@ message Guidance {
 
   GuidedValue revenue = 2;
   GuidedValue gross_profit = 3;
-  // Operating expenses.
-  GuidedValue opex = 4;
-  GuidedValue ebit = 5;
-  GuidedValue ebitda = 6;
-  GuidedValue net_profit_after_tax = 7;
-  GuidedValue diluted_eps = 8;
+  GuidedValue ebit = 4;
+  GuidedValue ebitda = 5;
+  GuidedValue net_profit_after_tax = 6;
+  GuidedValue diluted_eps = 7;
   // See `CashFlowStatement.ocf`
-  GuidedValue ocf = 9;
+  GuidedValue ocf = 8;
   // See `CashFlowStatement.fcf`
-  GuidedValue fcf = 10;
+  GuidedValue fcf = 9;
   // Capital expenditures.
-  GuidedValue capex = 11;
+  GuidedValue capex = 10;
   // Effective tax rate, between [0,1].
-  GuidedValue tax_rate = 12;
+  GuidedValue tax_rate = 11;
 
   // Sector metrics, see `Earnings.Financials_Banks` and `Earnings.Financials_Insurance`.
   message Financials_Banks {
@@ -121,10 +117,10 @@ message Guidance {
   message Financials_Insurance {
     GuidedValue combined_ratio = 1;
   }
-  Financials_Banks financials_banks = 13;
-  Financials_Insurance financials_insurance = 14;
+  Financials_Banks financials_banks = 12;
+  Financials_Insurance financials_insurance = 13;
   // See `IncomeStatement.net_profit_to_shareholders`.
-  GuidedValue net_profit_to_shareholders = 15;
+  GuidedValue net_profit_to_shareholders = 14;
 }
 
 message Earnings {
