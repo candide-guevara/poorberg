@@ -32,7 +32,7 @@ message IncomeStatement {
   ValueAndAdj net_profit_before_tax = 6;
   // Includes the profit attributable to minority interests.
   ValueAndAdj net_profit_after_tax = 7;
-  Value diluted_eps = 8;
+  ValueAndAdj diluted_eps = 8;
   // Attributable to the shareholders of the parent, excludes minority interests.
   ValueAndAdj net_profit_to_shareholders = 9;
 }
@@ -176,6 +176,7 @@ message Earnings {
     Financials_Banks financials_banks = 7;
     Financials_Insurance financials_insurance = 8;
   }
+  // One report per period, as first published.
   // For the same end date, the longest period comes first (ex: `FULL_YEAR` before `QUARTER`).
   repeated Report reports = 2 [(consistency) = {
     type: MOST_RECENT_FIRST,

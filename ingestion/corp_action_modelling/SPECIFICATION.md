@@ -136,6 +136,8 @@ Also a Reverse Morris Trust, but the listed company that survives is the spun-of
 * HPE shareholders received 0.085904 Everett shares per HPE share held (a pure spin-off).
 * Legally Everett bought CSC, economically CSC is the buyer. Each CSC share was converted into 1
   Everett share.
+* The real cost is 13.5 billion USD: 9.5 billion in shares, the 3.0 billion in cash, and 1.0 billion
+  of debt and pension liabilities taken over from HPE.
 * Everett was renamed DXC. Everett and DXC are the same row in the `Company` table.
 
 ```
@@ -167,6 +169,7 @@ events {
   acquisition {
     side: BUYER
     stake: 1
+    transaction_cost: 13.5e9
     cash_amount: 3.0e9
     compensation: MIXED_CASH_STOCK
   }

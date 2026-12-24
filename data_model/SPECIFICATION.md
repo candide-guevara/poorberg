@@ -209,13 +209,13 @@ will be in a separate compilation unit.
 
 #### Validating message content constraints
 
-For each blob to persist, generate a `absl::Status ValidateFooContent(const Foo&)` helper function.
+For each blob to persist, generate an `absl::Status ValidateFooContent(const Foo&)` helper function.
 
 #### Validating relational constraints
 
-For each blob to persist, generate a `absl::Status ValidateFooRelational(const Foo&, const ReadIf&)`
-helper function. `ReadIf` will be an interface shim introduced to decouple the validation code from
-the storage code. The prod implementation will simply be a dead simple wrapper around
+For each blob to persist, generate an `absl::Status ValidateFooRelational(const Foo&, const
+ReadIf&)` helper function. `ReadIf` will be an interface shim introduced to decouple the validation
+code from the storage code. The prod implementation will simply be a dead simple wrapper around
 `ModelStorage`.
 
 #### Keeping fields ordered
@@ -278,6 +278,7 @@ foo {
 using PodNotes = std::vector<PodNote>;
 // zero copy: we point directly to the buffer.
 struct PodNote {
+  FieldNote::Type type;
   absl::string_view msg;
   absl::string_view url;
 };
@@ -291,7 +292,7 @@ tickers.
 #### Linking tickers, securities, companies
 
 Create a vector containing `TickerIndexValue` elements for all non-delisted tickers in the DB. This
-is zero copy strings just point into the mmap'ed file.
+is zero copy: strings just point into the mmap'ed file.
 
 ```
 struct TickerIndexValue {
