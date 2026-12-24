@@ -62,15 +62,18 @@ Each time important modifications are done to the model we must run the bootstra
   fundamental about a particular financial asset).
 * Are some of the enums defining a non-sensical taxonomy?
 
-Use common sense, do not be pedantic: only raise an issue if another AI agent or human could truly
-find something ambiguous. That a wrong reading is theoretically possible is not enough.
+IMPORTANT: use common sense, do not be a pedantic prick. Only raise an issue if another AI agent or
+human could truly find something ambiguous. That a wrong reading is theoretically possible is not
+enough. If following the instructions too strictly leads to an obvious inconsistency and the
+solution is evident, then the spec is doing a good job and so is your common sense: there is nothing
+to raise.
 
 To run a smoke test of how good the model is at capturing financial facts, try to see how you would
 represent real data like:
 
 * Can it represent accurately the reverse triangular merger used to create Alphabet from Google?
-* Can it represent accurately the reverse morris trust used by Lockheed Martin to divest the
-  business that merged with Leidos?
+* Can it represent accurately the reverse morris trust used by AT&T to divest WarnerMedia, which
+  merged with Discovery?
 * Can it capture the main details of a standard ETF filing like for VT?
 * Can the earnings report from companies in different sectors be represented in the model? Take for
   example a financial company like JPM and a defense company like RHM.
@@ -134,8 +137,6 @@ class ModelStorage {
  public:
   absl::Status ReadFoo(uint32_t id, Foo* out) const;
   void ScanFoo(FooScanner scanner) const;
-  absl::StatusOr<uint32_t> InsertFoo(const Foo& foo);
-  absl::Status UpsertFoo(uint32_t key, const Foo& foo);
 ...
  private:
   RawStorage data_raw_; // lower layer from `../storage/raw`

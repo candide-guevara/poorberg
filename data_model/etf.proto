@@ -200,11 +200,9 @@ message Index {
     PRICE_RETURN = 1;
     // Total return: includes distributions without any taxes.
     TR_GROSS = 2;
-    // Total return: includes distributions net of foreign withholding taxes.
-    TR_WHT = 3;
-    // Total return: includes distributions net of all taxes (in the context of a particular
-    // country).
-    TR_NET = 4;
+    // Total return: includes distributions, the methodology accounts for taxes or withholdings
+    // (even if only partially).
+    TR_NET = 3;
   }
   enum WeightMethodology {
     UNDEFINED_WEIGHT_METHODOLOGY = 0;

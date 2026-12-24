@@ -42,14 +42,13 @@ message BalanceSheet {
   Value goodwill = 2;
   Value total_short_term_debt = 3;
   Value total_long_term_debt = 4;
-  // Commitments which are equivalent to debt from an investor point of view.
-  // Examples: uncancellable lease agreements, spending commitments...
-  Value total_long_term_commitments = 5;
-  // Must include `total_long_term_commitments`.
-  Value total_liabilities = 6;
+  // As reported.
+  Value total_liabilities = 5;
+  // Commitments disclosed in the report no matter whether they are part of `total_liabilities` or
+  // not. Examples: uncancellable lease agreements, spending commitments...
+  Value disclosed_commitments = 6;
 
-  Value cash = 7;
-  Value cash_and_equivalents = 8;
+  Value cash_and_equivalents = 7;
   // Shares of another company that is not a subsidiary.
   // Limited only to public companies.
   message StockHolding {
@@ -59,12 +58,12 @@ message BalanceSheet {
     }];
     Value share_count = 2;
   }
-  repeated StockHolding stock_holdings = 9;
+  repeated StockHolding stock_holdings = 8;
   // Common shares only, counted in base shares (see `Security.shares_equivalent`).
-  Value outstanding_shares = 10;
-  Value total_assets = 11;
+  Value outstanding_shares = 9;
+  Value total_assets = 10;
   // Remaining Performance Obligations.
-  Value rpo = 12;
+  Value rpo = 11;
 }
 
 message CashFlowStatement {

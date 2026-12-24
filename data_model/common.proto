@@ -75,32 +75,22 @@ message ValueAndAdj {
   optional float adj_val = 3;
 }
 
+// The value of the metric itself (ex: revenue of 21 to 26 billions, tax rate of 0.17).
 // Both bounds are inclusive, a single figure has `low == high`.
 // Only `low` is set for "at least" figures, only `high` for "at most" figures.
 message ValueRange {
-  // How the figure was published, converting it to a level is up to the reader.
-  enum Form {
-    UNDEFINED_FORM = 0;
-    // An absolute amount (ex: revenue of 21 to 26 billions).
-    LEVEL = 1;
-    // A ratio to the revenue of the same period, between [0,1] (ex: gross margin of 0.75).
-    MARGIN = 2;
-    // Growth compared to the previous fiscal year (ex: 0.05 for +5%).
-    GROWTH = 3;
-    // Change of a margin compared to the previous fiscal year (ex: 0.01 for +100 bps).
-    MARGIN_CHANGE = 4;
-  }
   optional float low = 1;
   optional float high = 2;
-  Form form = 3;
 }
 
 // A forecast made by the company itself, companies may forecast both bases for the same metric.
-// Verbal forecasts are converted to ranges with `source` set to `DERIVED`:
+// Growth and margin forecasts are converted to the value of the metric with `source` set to
+// `DERIVED`, using the most sensible base (ex: for "EBITDA up 5%" store the last EBITDA * 1.05).
+// Verbal forecasts are converted the same way:
 // * Using the company's own definition when it gives one (ex: BMW's "slight" or "solid").
 // * Otherwise "low/mid/high single digit" means 1-3%, 4-6% and 7-9%, "low double digits" means
 //   10-13%.
-// * "on par" means a zero `GROWTH`, "growth" means a `GROWTH` with only `low = 0`.
+// * "on par" means the same value as the base, "growth" means only `low` is set to it.
 message GuidedValue {
   ValueSource source = 1;
   // As per the accounting standard. Unset if not guided.
