@@ -42,6 +42,9 @@ model encodes data, AI agents should ignore this document.
   acquiring financial resources or modifying capital structure, excluding operating and investment
   cash flows. This includes cash flows from long term debt, dividend distributions, stock
   offerings...
+* **Stock-based compensation**: the cost of paying employees in shares or stock options. It is not
+  paid in cash, so it is added back in the OCF and never reduces the FCF. The expense is fixed when
+  the shares are granted: if the stock soars, the dilution costs shareholders more than reported.
 
 ## Capital goods
 

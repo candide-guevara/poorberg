@@ -81,6 +81,8 @@ message CashFlowStatement {
   Value buybacks = 6;
   // Dividends paid to the company's shareholders.
   Value dividends_paid = 7;
+  // Expense for paying employees in shares or stock options.
+  Value stock_based_compensation = 8;
 }
 
 // We are only interested in guidance with a fiscal year granularity: quarterly guidance is
