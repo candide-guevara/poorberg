@@ -170,7 +170,7 @@ message CorpAction {
     // The real cost for the acquirer.
     // This is a nominal amount, very hard to standardize: some deals involve share exchanges, or
     // shares are private and have opaque valuations, or have esoteric shareholder compensation
-    // clauses. See the examples in `ingestion/corp_action_modelling/SPECIFICATION.md`.
+    // clauses. See the examples in `ingestion/m_and_a_modelling/SPECIFICATION.md`.
     float transaction_cost = 3;
 
     CompensationType compensation = 4;
@@ -302,7 +302,7 @@ message CorpAction {
     }];
 
     // Complex corporate actions are modelled by several `Event`s, see the examples in
-    // `ingestion/corp_action_modelling/SPECIFICATION.md`.
+    // `ingestion/m_and_a_modelling/SPECIFICATION.md`.
     oneof action {
       Distribution distribution = 6;
       StockSplit split = 7;

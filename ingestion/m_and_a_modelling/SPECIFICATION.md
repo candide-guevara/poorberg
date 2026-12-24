@@ -1,8 +1,8 @@
 # Folder specs
 
-The goal of this folder is to explain how to encode corporate actions as `CorpAction` events. There
-are no general rules: generalize from the examples below using common sense. Encode who economically
-bought what, not the legal structure of the deal.
+The goal of this folder is to explain how to encode M&A deals as `CorpAction` events. There are no
+general rules: generalize from the examples below using common sense. Encode who economically bought
+what, not the legal structure of the deal.
 
 IMPORTANT: Also read the SPECIFICATION.md of every ancestor folder, up to the repository root.
 
