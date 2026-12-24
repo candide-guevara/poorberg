@@ -215,8 +215,8 @@ message IndustryClassification {
 
   // Best effort, some nodes may not have an equivalent.
   message GicsEquivalent {
-    repeated uint32 from_code = 2;
-    repeated uint32 to_code = 3;
+    repeated uint32 from_code = 1;
+    repeated uint32 to_code = 2;
   }
   // Not set for GICS itself.
   GicsEquivalent gics_eqs = 4;
